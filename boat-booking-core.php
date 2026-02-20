@@ -15,6 +15,41 @@
  * Tested up to: 6.4
  */
 
+if ( ! function_exists( 'bbp_fs' ) ) {
+    // Create a helper function for easy SDK access.
+    function bbp_fs() {
+        global $bbp_fs;
+
+        if ( ! isset( $bbp_fs ) ) {
+            // Include Freemius SDK.
+            require_once dirname( __FILE__ ) . '/vendor/freemius/start.php';
+
+            $bbp_fs = fs_dynamic_init( array(
+                'id'                  => '24703',
+                'slug'                => 'boat-booking-premium',
+                'type'                => 'plugin',
+                'public_key'          => 'pk_a16fafe6d836d03c385d3e2cb8061',
+                'is_premium'          => true,
+                'is_premium_only'     => true,
+                'has_addons'          => false,
+                'has_paid_plans'      => true,
+                'is_org_compliant'    => true,
+                'wp_org_gatekeeper'   => 'OA7#BoRiBNqdf52FvzEf!!074aRLPs8fspif$7K1#4u4Csys1fQlCecVcUTOs2mcpeVHi#C2j9d09fOTvbC0HloPT7fFee5WdS3G',
+                'menu'                => array(
+                    'support'        => false,
+                ),
+            ) );
+        }
+
+        return $bbp_fs;
+    }
+
+    // Init Freemius.
+    bbp_fs();
+    // Signal that SDK was initiated.
+    do_action( 'bbp_fs_loaded' );
+}
+
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
