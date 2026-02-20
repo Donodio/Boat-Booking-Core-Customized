@@ -1,0 +1,500 @@
+<?php
+/**
+ * Template Functions
+ * 
+ * Safe functions for theme developers to use in templates
+ * All functions check if the plugin is active before executing
+ */
+
+// Prevent direct access
+if (!defined('ABSPATH')) {
+	exit;
+}
+
+/**
+ * Safe wrapper to get boat meta
+ * 
+ * @param int    $boat_id Boat ID
+ * @param string $key     Meta key
+ * @param bool   $single  Return single value
+ * @return mixed Meta value
+ */
+if (!function_exists('bbc_get_boat_meta')) {
+	function bbc_get_boat_meta($boat_id, $key, $single = true)
+	{
+		if (!function_exists('boat_booking_core')) {
+			return false;
+		}
+
+		$meta_key = '_bbc_' . $key;
+		return get_post_meta($boat_id, $meta_key, $single);
+	}
+}
+
+/**
+ * Get boat price formatted
+ * 
+ * @param int    $boat_id  Boat ID
+ * @param string $price_type hour|day|week
+ * @return string Formatted price
+ */
+if (!function_exists('bbc_get_price')) {
+	function bbc_get_price($boat_id, $price_type = 'day')
+	{
+		if (!function_exists('boat_booking_core')) {
+			return '';
+		}
+
+		$price = get_post_meta($boat_id, '_bbc_price_' . $price_type, true);
+
+		if (!$price) {
+			return '';
+		}
+
+		return '$' . number_format($price);
+	}
+}
+
+/**
+ * Get boat location
+ * 
+ * @param int $boat_id Boat ID
+ * @return string Location
+ */
+if (!function_exists('bbc_get_location')) {
+	function bbc_get_location($boat_id)
+	{
+		if (!function_exists('boat_booking_core')) {
+			return '';
+		}
+
+		return get_post_meta($boat_id, '_bbc_location', true);
+	}
+}
+
+/**
+ * Get max guests
+ * 
+ * @param int $boat_id Boat ID
+ * @return int Max guests
+ */
+if (!function_exists('bbc_get_max_guests')) {
+	function bbc_get_max_guests($boat_id)
+	{
+		if (!function_exists('boat_booking_core')) {
+			return 0;
+		}
+
+		return intval(get_post_meta($boat_id, '_bbc_max_guests', true));
+	}
+}
+
+/**
+ * Get boat type label
+ * 
+ * @param int $boat_id Boat ID
+ * @return string Boat type label
+ */
+if (!function_exists('bbc_get_boat_type')) {
+	function bbc_get_boat_type($boat_id)
+	{
+		if (!function_exists('boat_booking_core')) {
+			return '';
+		}
+
+		$boat_type = get_post_meta($boat_id, '_bbc_boat_type', true);
+
+		$types = array(
+			'yacht' => __('Yacht', 'boat-booking-core'),
+			'sailboat' => __('Sailboat', 'boat-booking-core'),
+			'catamaran' => __('Catamaran', 'boat-booking-core'),
+			'motorboat' => __('Motorboat', 'boat-booking-core'),
+			'fishing' => __('Fishing Boat', 'boat-booking-core'),
+			'rib' => __('RIB / Inflatable', 'boat-booking-core'),
+			'jet_ski' => __('Jet Ski', 'boat-booking-core'),
+			'houseboat' => __('Houseboat', 'boat-booking-core'),
+			'gulet' => __('Gulet', 'boat-booking-core'),
+			'mega_yacht' => __('Mega Yacht', 'boat-booking-core'),
+		);
+
+		return isset($types[$boat_type]) ? $types[$boat_type] : $boat_type;
+	}
+}
+
+/**
+ * Get boat gallery
+ * 
+ * @param int   $boat_id Boat ID
+ * @param int   $limit   Number of images
+ * @return array Array of image URLs
+ */
+if (!function_exists('bbc_get_gallery')) {
+	function bbc_get_gallery($boat_id, $limit = 0)
+	{
+		if (!function_exists('boat_booking_core')) {
+			return array();
+		}
+
+		$gallery = get_post_meta($boat_id, '_bbc_gallery', true);
+
+		if (!is_array($gallery)) {
+			return array();
+		}
+
+		if ($limit > 0) {
+			$gallery = array_slice($gallery, 0, $limit);
+		}
+
+		$images = array();
+		foreach ($gallery as $image_id) {
+			$url = wp_get_attachment_image_url($image_id, 'large');
+			if ($url) {
+				$images[] = $url;
+			}
+		}
+
+		return $images;
+	}
+}
+
+/**
+ * Check if captain is included
+ * 
+ * @param int $boat_id Boat ID
+ * @return bool
+ */
+if (!function_exists('bbc_has_captain')) {
+	function bbc_has_captain($boat_id)
+	{
+		if (!function_exists('boat_booking_core')) {
+			return false;
+		}
+
+		return get_post_meta($boat_id, '_bbc_captain_included', true) === 'yes';
+	}
+}
+
+/**
+ * Check if fuel is included
+ * 
+ * @param int $boat_id Boat ID
+ * @return bool
+ */
+if (!function_exists('bbc_has_fuel_included')) {
+	function bbc_has_fuel_included($boat_id)
+	{
+		if (!function_exists('boat_booking_core')) {
+			return false;
+		}
+
+		return get_post_meta($boat_id, '_bbc_fuel_included', true) === 'yes';
+	}
+}
+
+/**
+ * Get amenities list
+ * 
+ * @param int $boat_id Boat ID
+ * @return array Array of amenities
+ */
+if (!function_exists('bbc_get_amenities')) {
+	function bbc_get_amenities($boat_id)
+	{
+		if (!function_exists('boat_booking_core')) {
+			return array();
+		}
+
+		$amenities = get_post_meta($boat_id, '_bbc_amenities', true);
+
+		if (!is_array($amenities)) {
+			return array();
+		}
+
+		return $amenities;
+	}
+}
+
+/**
+ * Check if boat has specific amenity
+ * 
+ * @param int    $boat_id Boat ID
+ * @param string $amenity Amenity key
+ * @return bool
+ */
+if (!function_exists('bbc_has_amenity')) {
+	function bbc_has_amenity($boat_id, $amenity)
+	{
+		if (!function_exists('boat_booking_core')) {
+			return false;
+		}
+
+		$amenities = bbc_get_amenities($boat_id);
+		return in_array($amenity, $amenities);
+	}
+}
+
+/**
+ * Get boat specifications
+ * 
+ * @param int $boat_id Boat ID
+ * @return array Boat specifications
+ */
+if (!function_exists('bbc_get_specs')) {
+	function bbc_get_specs($boat_id)
+	{
+		if (!function_exists('boat_booking_core')) {
+			return array();
+		}
+
+		$specs = array(
+			'length' => get_post_meta($boat_id, '_bbc_length', true),
+			'length_unit' => get_post_meta($boat_id, '_bbc_length_unit', true) ?: 'ft',
+			'beam' => get_post_meta($boat_id, '_bbc_beam', true),
+			'draft' => get_post_meta($boat_id, '_bbc_draft', true),
+			'cabins' => get_post_meta($boat_id, '_bbc_cabins', true),
+			'berths' => get_post_meta($boat_id, '_bbc_berths', true),
+			'bathrooms' => get_post_meta($boat_id, '_bbc_bathrooms', true),
+			'crew' => get_post_meta($boat_id, '_bbc_crew', true),
+			'year_built' => get_post_meta($boat_id, '_bbc_year_built', true),
+			'builder' => get_post_meta($boat_id, '_bbc_builder', true),
+			'model' => get_post_meta($boat_id, '_bbc_model', true),
+		);
+
+		return array_filter($specs);
+	}
+}
+
+/**
+ * Output booking form
+ * 
+ * @param int $boat_id Boat ID (optional, defaults to current post)
+ * @return string Booking form HTML
+ */
+if (!function_exists('bbc_booking_form')) {
+	function bbc_booking_form($boat_id = null)
+	{
+		if (!function_exists('boat_booking_core')) {
+			return '';
+		}
+
+		if (!$boat_id) {
+			$boat_id = get_the_ID();
+		}
+
+		return do_shortcode('[bbc_booking_form boat_id="' . $boat_id . '"]');
+	}
+}
+
+/**
+ * Check if plugin is active
+ * 
+ * @return bool
+ */
+if (!function_exists('bbc_is_active')) {
+	function bbc_is_active()
+	{
+		return function_exists('boat_booking_core');
+	}
+}
+
+/**
+ * Get the lowest available price for a boat (Cached)
+ * 
+ * @param int $boat_id Boat ID
+ * @return float Lowest price
+ */
+if (!function_exists('bbc_get_lowest_price')) {
+	function bbc_get_lowest_price($boat_id)
+	{
+		if (!function_exists('boat_booking_core')) {
+			return 0;
+		}
+
+		$transient_key = 'bbc_lowest_price_' . $boat_id;
+		$lowest_price = get_transient($transient_key);
+
+		if (false === $lowest_price) {
+			$lowest_price = 0;
+
+			// 1. Check Hourly Pricing (Monthly)
+			$hourly_pricing = get_post_meta($boat_id, '_bbc_hourly_pricing', true);
+			if (is_array($hourly_pricing)) {
+				foreach ($hourly_pricing as $month_data) {
+					if (!is_array($month_data))
+						continue;
+					foreach ($month_data as $day_data) {
+						if (empty($day_data['enabled']) || empty($day_data['slots']))
+							continue;
+						foreach ($day_data['slots'] as $slot) {
+							if (!empty($slot['price'])) {
+								$price = floatval($slot['price']);
+								if ($lowest_price === 0 || $price < $lowest_price) {
+									$lowest_price = $price;
+								}
+							}
+						}
+					}
+				}
+			}
+
+			// 2. Check Daily Pricing (Monthly)
+			$daily_pricing = get_post_meta($boat_id, '_bbc_daily_pricing', true);
+			if (is_array($daily_pricing)) {
+				foreach ($daily_pricing as $month_data) {
+					if (!is_array($month_data))
+						continue;
+					foreach ($month_data as $date_price) {
+						$price = floatval($date_price);
+						if ($price > 0 && ($lowest_price === 0 || $price < $lowest_price)) {
+							$lowest_price = $price;
+						}
+					}
+				}
+			}
+
+			// 3. Check Weekly Pricing (Monthly)
+			$weekly_pricing = get_post_meta($boat_id, '_bbc_weekly_pricing', true);
+			if (is_array($weekly_pricing)) {
+				foreach ($weekly_pricing as $month_data) {
+					if (!is_array($month_data))
+						continue;
+					foreach ($month_data as $week_price) {
+						$price = floatval($week_price);
+						if ($price > 0 && ($lowest_price === 0 || $price < $lowest_price)) {
+							$lowest_price = $price;
+						}
+					}
+				}
+			}
+
+			// Save to transient for 24 hours
+			set_transient($transient_key, $lowest_price, DAY_IN_SECONDS);
+		}
+
+	}
+}
+
+/**
+ * Get detailed lowest available price (Price, Duration, Unit)
+ * 
+ * @param int $boat_id Boat ID
+ * @return array Details: [price, duration_label, unit, type]
+ */
+if (!function_exists('bbc_get_lowest_price_details')) {
+	function bbc_get_lowest_price_details($boat_id)
+	{
+		if (!function_exists('boat_booking_core')) {
+			return ['price' => 0, 'duration' => '', 'unit' => '', 'type' => ''];
+		}
+
+		$lowest_price = 0;
+		$duration_label = '';
+		$unit = '';
+		$type = '';
+
+		// 1. Check Hourly
+		$hourly_pricing = get_post_meta($boat_id, '_bbc_hourly_pricing', true);
+		if (is_array($hourly_pricing)) {
+			foreach ($hourly_pricing as $month_data) {
+				if (!is_array($month_data))
+					continue;
+				foreach ($month_data as $day_data) {
+					if (empty($day_data['enabled']) || empty($day_data['slots']))
+						continue;
+					foreach ($day_data['slots'] as $slot) {
+						if (!empty($slot['price'])) {
+							$price = floatval($slot['price']);
+							if ($lowest_price === 0 || $price < $lowest_price) {
+								$lowest_price = $price;
+								$dur = isset($slot['duration']) ? $slot['duration'] : '4';
+								if (is_numeric($dur)) {
+									$duration_label = $dur . ' ' . _n('hour', 'hours', $dur, 'boat-booking-core');
+								} else {
+									$duration_label = str_replace('_', ' ', $dur);
+								}
+								$unit = ''; // Handled by duration_label
+								$type = 'hourly';
+							}
+						}
+					}
+				}
+			}
+		}
+
+		// 2. Check Daily
+		$daily_pricing = get_post_meta($boat_id, '_bbc_daily_pricing', true);
+		if (is_array($daily_pricing)) {
+			foreach ($daily_pricing as $month_data) {
+				if (!is_array($month_data))
+					continue;
+				foreach ($month_data as $date_price) {
+					$price = floatval($date_price);
+					if ($price > 0 && ($lowest_price === 0 || $price < $lowest_price)) {
+						$lowest_price = $price;
+						$duration_label = __('day', 'boat-booking-core');
+						$unit = '';
+						$type = 'daily';
+					}
+				}
+			}
+		}
+
+		// 3. Check Weekly
+		$weekly_pricing = get_post_meta($boat_id, '_bbc_weekly_pricing', true);
+		if (is_array($weekly_pricing)) {
+			foreach ($weekly_pricing as $month_data) {
+				if (!is_array($month_data))
+					continue;
+				foreach ($month_data as $wk_idx => $week_price) {
+					$price = floatval($week_price);
+					if ($price > 0 && ($lowest_price === 0 || $price < $lowest_price)) {
+						$lowest_price = $price;
+						$duration_label = $wk_idx . ' ' . _n('week', 'weeks', $wk_idx, 'boat-booking-core');
+						$unit = '';
+						$type = 'weekly';
+					}
+				}
+			}
+		}
+
+		return [
+			'price' => $lowest_price,
+			'duration' => $duration_label,
+			'unit' => $unit,
+			'type' => $type
+		];
+	}
+}
+
+/**
+ * Clear boat pricing cache
+ * 
+ * @param int $boat_id Boat ID
+ */
+if (!function_exists('bbc_clear_boat_cache')) {
+	function bbc_clear_boat_cache($boat_id)
+	{
+		delete_transient('bbc_lowest_price_' . $boat_id);
+	}
+}
+
+/**
+ * Get boat listing (for theme integration)
+ * 
+ * @param array $args Query arguments
+ * @return WP_Query Query object
+ */
+if (!function_exists('bbc_get_boats')) {
+	function bbc_get_boats($args = array())
+	{
+		$defaults = array(
+			'post_type' => 'boat',
+			'posts_per_page' => 10,
+			'post_status' => 'publish',
+		);
+
+		$args = wp_parse_args($args, $defaults);
+
+		return new WP_Query($args);
+	}
+}

@@ -1,0 +1,19 @@
+# Boat Booking Core
+# Copyright (C) 2024 Boat Booking Core Team
+# This file is distributed under the GPL v2 or later.
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: Boat Booking Core 1.0.8\n"
+"POT-Creation-Date: 2024-01-01 00:00+0000\n"
+"PO-Revision-Date: 2024-01-01 00:00+0000\n"
+"Language-Team: \n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"X-Generator: Boat Booking Core\n"
+"X-Domain: boat-booking-core\n"
+
+#: boat-booking-core.php
+msgid "Boat Booking Core"
+msgstr ""

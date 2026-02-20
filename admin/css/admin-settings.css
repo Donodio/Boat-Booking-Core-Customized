@@ -1,0 +1,140 @@
+/**
+ * Boat Booking Core Admin Settings Styles
+ */
+
+/* Settings Page Wrapper */
+.bbc-settings-wrap {
+    max-width: 1200px;
+}
+
+.bbc-settings-wrap h1 {
+    margin-bottom: 20px;
+}
+
+/* Tab Navigation */
+.bbc-settings-wrap .nav-tab-wrapper {
+    border-bottom: 1px solid #c3c4c7;
+    margin: 22px 0 0;
+    padding-top: 9px;
+    padding-bottom: 0;
+    line-height: inherit;
+}
+
+.bbc-settings-wrap .nav-tab {
+    float: left;
+    border: 1px solid #c3c4c7;
+    border-bottom: none;
+    margin-left: 0.5em;
+    padding: 5px 10px;
+    font-size: 14px;
+    line-height: 1.71428571;
+    font-weight: 600;
+    background: #dcdcde;
+    color: #50575e;
+    text-decoration: none;
+    white-space: nowrap;
+}
+
+.bbc-settings-wrap .nav-tab:first-child {
+    margin-left: 0;
+}
+
+.bbc-settings-wrap .nav-tab-active,
+.bbc-settings-wrap .nav-tab-active:focus,
+.bbc-settings-wrap .nav-tab-active:focus:active,
+.bbc-settings-wrap .nav-tab-active:hover {
+    border-bottom: 1px solid #f0f0f1;
+    background: #f0f0f1;
+    color: #000;
+}
+
+/* Form Tables */
+.bbc-settings-wrap .form-table {
+    margin-top: 20px;
+}
+
+.bbc-settings-wrap .form-table th {
+    width: 200px;
+    padding: 20px 10px 20px 0;
+    vertical-align: top;
+}
+
+.bbc-settings-wrap .form-table td {
+    padding: 15px 10px;
+}
+
+/* Section Descriptions */
+.bbc-settings-wrap .form-table .description {
+    color: #646970;
+    font-size: 13px;
+    font-style: italic;
+    margin-top: 5px;
+}
+
+/* Page Select Fields */
+.bbc-settings-wrap select {
+    min-width: 300px;
+}
+
+/* Color Picker */
+.bbc-settings-wrap .wp-picker-container {
+    display: inline-block;
+}
+
+.bbc-settings-wrap .wp-picker-container .wp-color-result.button {
+    margin: 0 6px 6px 0;
+}
+
+/* Button Secondary (Create Page) */
+.bbc-settings-wrap .button-secondary {
+    margin-top: 5px;
+}
+
+/* Page Links */
+.bbc-settings-wrap .description a {
+    text-decoration: none;
+}
+
+.bbc-settings-wrap .description a:hover {
+    text-decoration: underline;
+}
+
+/* Section Headers */
+.bbc-settings-wrap h2 {
+    font-size: 1.3em;
+    margin: 1.5em 0 0.5em;
+}
+
+/* Submit Button */
+.bbc-settings-wrap .submit {
+    padding: 10px 0;
+}
+
+.bbc-settings-wrap .submit .button-primary {
+    font-size: 14px;
+    padding: 6px 20px;
+}
+
+/* Section Separator */
+.bbc-settings-wrap hr {
+    margin: 30px 0;
+    border: 0;
+    border-top: 1px solid #c3c4c7;
+}
+
+/* Responsive */
+@media screen and (max-width: 782px) {
+    .bbc-settings-wrap .form-table th {
+        width: 100%;
+        padding-bottom: 10px;
+    }
+    
+    .bbc-settings-wrap .form-table td {
+        padding: 10px 0;
+    }
+    
+    .bbc-settings-wrap select {
+        width: 100%;
+        min-width: unset;
+    }
+}

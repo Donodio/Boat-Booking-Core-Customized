@@ -1,0 +1,241 @@
+/**
+ * Boat Booking Core - Admin Dashboard Styles
+ */
+
+/* Dashboard Wrap */
+.bbc-dashboard-wrap {
+    max-width: 1400px;
+}
+
+/* Stats Cards */
+.bbc-stats-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 20px;
+    margin: 25px 0;
+}
+
+.bbc-stat-card {
+    background: #fff;
+    padding: 25px;
+    border-radius: 8px;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+    border-left: 4px solid #2271b1;
+    text-align: center;
+}
+
+.bbc-stat-card.bbc-stat-pending {
+    border-left-color: #f0ad4e;
+}
+
+.bbc-stat-card.bbc-stat-payment {
+    border-left-color: #d9534f;
+}
+
+.bbc-stat-card.bbc-stat-total {
+    border-left-color: #5cb85c;
+}
+
+.bbc-stat-number {
+    font-size: 36px;
+    font-weight: 700;
+    color: #1d2327;
+    line-height: 1;
+    margin-bottom: 8px;
+}
+
+.bbc-stat-label {
+    font-size: 14px;
+    color: #646970;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+
+/* Filters */
+.bbc-filters-form {
+    background: #fff;
+    padding: 20px;
+    border-radius: 4px;
+    margin: 20px 0;
+    box-shadow: 0 1px 1px rgba(0,0,0,0.04);
+}
+
+.bbc-filters-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 15px;
+    align-items: flex-end;
+}
+
+.bbc-filter-item {
+    flex: 1;
+    min-width: 150px;
+}
+
+.bbc-filter-item label {
+    display: block;
+    margin-bottom: 5px;
+    font-weight: 600;
+    color: #1d2327;
+}
+
+.bbc-filter-item input,
+.bbc-filter-item select {
+    width: 100%;
+    max-width: 100%;
+}
+
+.bbc-filter-dates {
+    display: flex;
+    gap: 10px;
+}
+
+.bbc-filter-dates input {
+    flex: 1;
+}
+
+.bbc-filter-actions {
+    display: flex;
+    gap: 10px;
+}
+
+.bbc-filter-actions .button {
+    white-space: nowrap;
+}
+
+/* Bookings Table */
+.bbc-bookings-table {
+    margin-top: 20px;
+}
+
+.bbc-bookings-table th {
+    font-weight: 600;
+}
+
+.bbc-bookings-table .column-id {
+    width: 60px;
+}
+
+.bbc-bookings-table .column-boat {
+    width: 20%;
+}
+
+.bbc-bookings-table .column-guest {
+    width: 20%;
+}
+
+.bbc-bookings-table .column-dates {
+    width: 15%;
+}
+
+.bbc-bookings-table .column-price {
+    width: 12%;
+}
+
+.bbc-bookings-table .column-status {
+    width: 15%;
+}
+
+.bbc-bookings-table .column-actions {
+    width: 12%;
+}
+
+/* Status Select */
+.bbc-status-select {
+    min-width: 140px;
+}
+
+.bbc-status-select.status-confirmed {
+    border-color: #5cb85c;
+    background-color: rgba(92, 184, 92, 0.1);
+}
+
+.bbc-status-select.status-pending_approval {
+    border-color: #f0ad4e;
+    background-color: rgba(240, 173, 78, 0.1);
+}
+
+.bbc-status-select.status-pending_payment {
+    border-color: #d9534f;
+    background-color: rgba(217, 83, 79, 0.1);
+}
+
+.bbc-status-select.status-completed {
+    border-color: #5bc0de;
+    background-color: rgba(91, 192, 222, 0.1);
+}
+
+.bbc-status-select.status-cancelled {
+    border-color: #777;
+    background-color: rgba(119, 119, 119, 0.1);
+}
+
+/* Add Booking Form */
+.bbc-add-booking-form {
+    max-width: 800px;
+    background: #fff;
+    padding: 20px;
+    border-radius: 4px;
+    box-shadow: 0 1px 1px rgba(0,0,0,0.04);
+}
+
+.bbc-add-booking-form .form-table th {
+    width: 200px;
+}
+
+.bbc-add-booking-form .button {
+    margin-left: 10px;
+}
+
+/* Export Button */
+.bbc-export-btn {
+    background: #5cb85c;
+    border-color: #4cae4c;
+    color: #fff;
+}
+
+.bbc-export-btn:hover {
+    background: #449d44;
+    border-color: #398439;
+}
+
+/* Responsive */
+@media screen and (max-width: 782px) {
+    .bbc-filters-row {
+        flex-direction: column;
+    }
+    
+    .bbc-filter-item {
+        width: 100%;
+    }
+    
+    .bbc-filter-actions {
+        flex-wrap: wrap;
+    }
+    
+    .bbc-bookings-table .column-actions {
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+    }
+    
+    .bbc-bookings-table .column-actions .button {
+        width: 100%;
+        text-align: center;
+    }
+}
+
+/* Flatpickr Customization */
+.flatpickr-calendar {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen-Sans, Ubuntu, Cantarell, "Helvetica Neue", sans-serif;
+}
+
+.flatpickr-day.selected {
+    background: #2271b1;
+    border-color: #2271b1;
+}
+
+.flatpickr-day.selected:hover {
+    background: #135e96;
+    border-color: #135e96;
+}

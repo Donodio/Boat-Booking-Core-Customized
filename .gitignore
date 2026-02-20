@@ -1,0 +1,22 @@
+# OS files
+.DS_Store
+Thumbs.db
+
+# Editor files
+*.swp
+*.bak
+*~
+
+# Log files
+*.log
+
+# IDE
+.idea/
+.vscode/
+
+# Node (if any build tools)
+node_modules/
+
+# Build artifacts
+dist/
+build/
