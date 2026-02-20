@@ -106,6 +106,11 @@ if ( ! function_exists( 'boat_booking_core' ) ) {
 	}
 }
 
+// Premium-only check - plugin requires a valid license
+if ( function_exists( 'bbp_fs' ) ) {
+	bbp_fs()->is_premium_only();
+}
+
 register_activation_hook( __FILE__, function() {
 	if ( class_exists( '\BoatBookingCore\Core\Activator' ) ) {
 		\BoatBookingCore\Core\Activator::activate();
