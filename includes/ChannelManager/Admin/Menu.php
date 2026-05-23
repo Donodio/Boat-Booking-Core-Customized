@@ -61,10 +61,18 @@ class Menu {
 				return;
 			}
 		}
+		// Inter — the plugin's admin typeface (same family loaded on the boat
+		// editor). Loaded as a dependency so the stylesheet can rely on it.
+		wp_enqueue_style(
+			'bbc-cm-inter',
+			'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap',
+			array(),
+			null
+		);
 		wp_enqueue_style(
 			'bbc-cm-admin',
 			BOAT_BOOKING_CORE_URL . 'admin/css/channel-manager.css',
-			array(),
+			array( 'bbc-cm-inter' ),
 			BOAT_BOOKING_CORE_VERSION
 		);
 	}
@@ -91,6 +99,13 @@ class Menu {
 						self::SLUG_LOGS      => __( 'Sync Logs', 'boat-booking-core' ),
 						self::SLUG_SETTINGS  => __( 'Settings', 'boat-booking-core' ),
 					);
+					/**
+					 * Filter the Channel Manager header tabs so subsystems
+					 * (e.g. Calendar Sync) can register their own pages.
+					 *
+					 * @param array $tabs slug => label
+					 */
+					$tabs = apply_filters( 'bbc_cm_nav_tabs', $tabs );
 					$current = isset( $_GET['page'] ) ? sanitize_key( $_GET['page'] ) : '';
 					foreach ( $tabs as $slug => $label ) {
 						$active = $current === $slug ? ' is-active' : '';

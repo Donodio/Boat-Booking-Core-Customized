@@ -1,0 +1,1343 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Calendar Synchronization · Channel Manager — Design Prototype</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<!--
+  Calendar Synchronization & Channel Manager — module content-area design prototype.
+
+  This is a STATIC, self-contained design reference. It deliberately reuses the
+  real module's design tokens and class conventions from
+  /admin/css/channel-manager.css (the `--cm-*` custom props and `bbc-cm-*`
+  BEM names) so the new screens read as a native extension, not a new product.
+
+  Everything here lives INSIDE the module content area. The WordPress global
+  sidebar / admin bar and the plugin's own top chrome are assumed to already
+  exist and are NOT designed here (the faux WP frame is grey scaffolding only).
+
+  New components introduced for the sync feature are namespaced under the same
+  prefix: .bbc-cm-conn (connection card), .bbc-cm-toggle, .bbc-cm-conflict,
+  .bbc-cm-feed, .bbc-cm-log (telemetry), .bbc-cm-cal (sync-aware calendar),
+  .bbc-cm-toast, .bbc-cm-progress, .bbc-cm-modal.
+-->
+<style>
+/* ============================================================= *
+ * 0. PROTOTYPE SCAFFOLD ONLY (faux WP chrome — NOT part of design)
+ * ============================================================= */
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body {
+  background: #dcdfe5;
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+[data-theme="dark"] body { background: #060c16; }
+
+.proto-frame { display: flex; min-height: 100vh; }
+/* faux WP sidebar — grey, intentionally undesigned */
+.proto-sidebar {
+  width: 160px; flex: 0 0 160px; background: #1d2327; color: #a7aaad;
+  font-size: 13px; padding: 14px 0;
+}
+.proto-sidebar .proto-logo { color:#fff; font-weight:600; padding: 6px 16px 14px; font-size:13px; opacity:.7; }
+.proto-sidebar .proto-item { padding: 9px 16px; display:flex; gap:8px; align-items:center; }
+.proto-sidebar .proto-item.is-here { background:#0a2540; color:#fff; box-shadow: inset 3px 0 0 #c9a247; }
+.proto-sidebar .proto-item .dot { width:14px; height:14px; border-radius:3px; background:#3c434a; display:inline-block; }
+.proto-main { flex: 1 1 auto; min-width: 0; }
+.proto-adminbar {
+  height: 32px; background:#1d2327; color:#c3c4c7; font-size:12px;
+  display:flex; align-items:center; gap:16px; padding: 0 14px;
+}
+.proto-adminbar .grow { flex:1; }
+.proto-themeswitch {
+  display:inline-flex; align-items:center; gap:6px; cursor:pointer; color:#c3c4c7;
+  background:#2c3338; border:1px solid #3c434a; border-radius:999px; padding:3px 10px;
+}
+.proto-note {
+  font-size:12px; color:#646970; background:#fff; border:1px dashed #c3c4c7;
+  border-radius:6px; padding:8px 12px; margin: 0 0 0;
+}
+[data-theme="dark"] .proto-note { background:#0f1c30; color:#8a97b1; border-color:#1e2c44; }
+
+/* ============================================================= *
+ * 1. DESIGN TOKENS  (mirrors admin/css/channel-manager.css)
+ *    Light values are the production values. Dark values extend
+ *    the same token names for the plugin's existing dark mode.
+ * ============================================================= */
+.bbc-cm-app {
+  --cm-navy:   #0a2540;
+  --cm-navy-2: #102b4c;
+  --cm-gold:   #c9a247;
+  --cm-gold-2: #e8c870;
+  --cm-ink:    #18233d;
+  --cm-muted:  #6a7691;
+  --cm-line:   #e5e9f2;
+  --cm-bg:     #f6f8fc;
+  --cm-surface:#ffffff;
+  --cm-good:   #1f9d55;
+  --cm-warn:   #d6951c;
+  --cm-bad:    #c0392b;
+  --cm-shadow: 0 1px 0 rgba(10,37,64,.04);
+  --cm-shadow-lg: 0 8px 30px rgba(10,37,64,.12);
+
+  /* source-of-truth booking colours (sync-aware calendar + cards) */
+  --src-direct:    #0a2540;  /* local / direct */
+  --src-airbnb:    #e0565b;
+  --src-boatsetter:#0f9d8f;
+  --src-getmyboat: #2f6df0;
+  --src-clickboat: #7a5cf0;
+  --src-ical:      #8a97b1;
+
+  background: var(--cm-bg);
+  color: var(--cm-ink);
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  min-height: calc(100vh - 32px);
+  padding: 0 0 80px;
+}
+[data-theme="dark"] .bbc-cm-app {
+  --cm-ink:    #e6edf7;
+  --cm-muted:  #8a97b1;
+  --cm-line:   #1e2c44;
+  --cm-bg:     #0b1424;
+  --cm-surface:#0f1c30;
+  --cm-good:   #34c878;
+  --cm-warn:   #f0b54a;
+  --cm-bad:    #f0675c;
+  --cm-shadow: 0 1px 0 rgba(0,0,0,.3);
+  --cm-shadow-lg: 0 10px 34px rgba(0,0,0,.5);
+  --src-direct: #5b8def;
+}
+
+/* the module content padding (matches .bbc-cm-page margins) */
+.bbc-cm-page { margin: 0; padding: 22px 26px 0; max-width: 1400px; }
+
+/* ============================================================= *
+ * 2. EXISTING COMPONENTS (verbatim from channel-manager.css)
+ * ============================================================= */
+.bbc-cm-page__header {
+  background: linear-gradient(135deg, var(--cm-navy) 0%, var(--cm-navy-2) 100%);
+  color:#fff; border-radius:14px; padding:22px 26px;
+  box-shadow: 0 4px 24px rgba(10,37,64,.14);
+}
+.bbc-cm-page__brand { display:flex; gap:14px; align-items:center; }
+.bbc-cm-page__logo {
+  display:inline-flex; width:44px; height:44px; border-radius:12px;
+  background: linear-gradient(135deg, var(--cm-gold), var(--cm-gold-2));
+  color: var(--cm-navy); align-items:center; justify-content:center;
+  font-size:22px; font-weight:700;
+}
+.bbc-cm-page__title { margin:0; font-size:20px; font-weight:700; color:#fff; }
+.bbc-cm-page__subtitle { margin:4px 0 0; color:rgba(255,255,255,.78); font-size:13px; }
+.bbc-cm-page__nav { margin-top:16px; display:flex; gap:4px; flex-wrap:wrap; }
+.bbc-cm-page__tab {
+  color:rgba(255,255,255,.74); text-decoration:none; padding:8px 14px;
+  border-radius:8px; font-weight:600; font-size:13px; cursor:pointer;
+  transition: background .15s ease, color .15s ease; border:0; background:none;
+}
+.bbc-cm-page__tab:hover { color:#fff; background:rgba(255,255,255,.08); }
+.bbc-cm-page__tab.is-active { background: var(--cm-gold); color: var(--cm-navy); }
+
+.bbc-cm-card {
+  background: var(--cm-surface); border:1px solid var(--cm-line);
+  border-radius:12px; padding:22px; margin-top:18px; box-shadow: var(--cm-shadow);
+}
+.bbc-cm-card__title { margin:0 0 14px; font-size:15px; color:var(--cm-ink); font-weight:700; letter-spacing:.2px; }
+[data-theme="light"] .bbc-cm-card__title { color: var(--cm-navy); }
+.bbc-cm-card__head { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:14px; }
+.bbc-cm-card__head .bbc-cm-card__title { margin:0; }
+
+.bbc-cm-notice { margin-top:16px; padding:12px 16px; border-radius:10px; border:1px solid; font-weight:500; font-size:13px; }
+.bbc-cm-notice--success { background:#ecf8f0; border-color:#b9e1c4; color:var(--cm-good); }
+.bbc-cm-notice--error   { background:#fdecec; border-color:#f1c0c0; color:var(--cm-bad); }
+[data-theme="dark"] .bbc-cm-notice--success { background:rgba(52,200,120,.12); border-color:rgba(52,200,120,.3); }
+[data-theme="dark"] .bbc-cm-notice--error   { background:rgba(240,103,92,.12); border-color:rgba(240,103,92,.3); }
+
+.bbc-cm-grid--stats { display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:14px; margin-top:18px; }
+.bbc-cm-stat { background:var(--cm-surface); border-radius:12px; padding:18px; border:1px solid var(--cm-line); border-left:4px solid var(--cm-navy); }
+.bbc-cm-stat--good { border-left-color:var(--cm-good); }
+.bbc-cm-stat--warn { border-left-color:var(--cm-warn); }
+.bbc-cm-stat--bad  { border-left-color:var(--cm-bad); }
+.bbc-cm-stat__label { display:block; font-size:11px; text-transform:uppercase; letter-spacing:1px; color:var(--cm-muted); margin-bottom:6px; }
+.bbc-cm-stat__value { display:block; font-size:28px; font-weight:700; color:var(--cm-ink); }
+[data-theme="light"] .bbc-cm-stat__value { color: var(--cm-navy); }
+.bbc-cm-stat__trend { font-size:11px; font-weight:600; margin-top:4px; display:inline-block; }
+.bbc-cm-stat__trend--up { color:var(--cm-good); }
+.bbc-cm-stat__trend--down { color:var(--cm-bad); }
+
+.bbc-cm-table { width:100%; border-collapse:separate; border-spacing:0; font-size:13px; }
+.bbc-cm-table th { text-align:left; font-size:11px; text-transform:uppercase; letter-spacing:1px; color:var(--cm-muted); padding:10px 12px; border-bottom:1px solid var(--cm-line); background:var(--cm-bg); }
+.bbc-cm-table td { padding:12px; border-bottom:1px solid var(--cm-line); vertical-align:middle; }
+.bbc-cm-table tr:last-child td { border-bottom:0; }
+.bbc-cm-table code, code.bbc-cm-code { background:var(--cm-bg); padding:2px 6px; border-radius:4px; font-size:12px; border:1px solid var(--cm-line); }
+
+.bbc-cm-pill { display:inline-block; padding:3px 10px; border-radius:999px; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.6px; }
+.bbc-cm-pill--good { background:#e3f5ea; color:var(--cm-good); }
+.bbc-cm-pill--warn { background:#fdf1d8; color:var(--cm-warn); }
+.bbc-cm-pill--bad  { background:#fdecec; color:var(--cm-bad); }
+.bbc-cm-pill--idle { background:var(--cm-bg); color:var(--cm-muted); }
+.bbc-cm-pill--info { background:#e6effb; color:var(--src-getmyboat); }
+[data-theme="dark"] .bbc-cm-pill--good { background:rgba(52,200,120,.15); }
+[data-theme="dark"] .bbc-cm-pill--warn { background:rgba(240,181,74,.15); }
+[data-theme="dark"] .bbc-cm-pill--bad  { background:rgba(240,103,92,.15); }
+[data-theme="dark"] .bbc-cm-pill--info { background:rgba(47,109,240,.18); color:#7aa2f5; }
+
+.bbc-cm-btn { display:inline-flex; align-items:center; gap:6px; background:var(--cm-navy); color:#fff; font-weight:600; padding:8px 16px; border-radius:8px; border:0; text-decoration:none; cursor:pointer; font-size:13px; transition: background .15s ease, transform .08s ease, box-shadow .15s ease; }
+.bbc-cm-btn:hover { background:var(--cm-navy-2); color:#fff; }
+.bbc-cm-btn:active { transform: translateY(1px); }
+.bbc-cm-btn--small { padding:5px 10px; font-size:12px; }
+.bbc-cm-btn--ghost { background:transparent; color:var(--cm-ink); border:1px solid var(--cm-line); }
+[data-theme="light"] .bbc-cm-btn--ghost { color:var(--cm-navy); }
+.bbc-cm-btn--ghost:hover { background:var(--cm-bg); color:var(--cm-ink); }
+.bbc-cm-btn--warn { background:var(--cm-warn); color:#fff; }
+.bbc-cm-btn--warn:hover { background:#b87b14; color:#fff; }
+.bbc-cm-btn--danger { background:transparent; color:var(--cm-bad); border:1px solid var(--cm-line); }
+.bbc-cm-btn--danger:hover { background:rgba(192,57,43,.08); }
+.bbc-cm-btn--gold { background:linear-gradient(135deg, var(--cm-gold), var(--cm-gold-2)); color:var(--cm-navy); font-weight:700; box-shadow:0 2px 10px rgba(201,162,71,.35); }
+.bbc-cm-btn--gold:hover { color:var(--cm-navy); filter:brightness(1.04); }
+.bbc-cm-btn[disabled] { opacity:.55; cursor:not-allowed; }
+
+.bbc-cm-empty { color:var(--cm-muted); font-style:italic; }
+.bbc-cm-link { color:var(--cm-ink); text-decoration:underline; font-size:12px; cursor:pointer; }
+[data-theme="light"] .bbc-cm-link { color:var(--cm-navy); }
+
+/* form grid (verbatim) */
+.bbc-cm-form-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(240px, 1fr)); gap:16px; }
+.bbc-cm-form-grid__full { grid-column:1 / -1; }
+.bbc-cm-form-grid label, .bbc-cm-field label { display:flex; flex-direction:column; gap:6px; font-size:11px; font-weight:600; color:var(--cm-ink); text-transform:uppercase; letter-spacing:.6px; }
+[data-theme="light"] .bbc-cm-form-grid label, [data-theme="light"] .bbc-cm-field label { color:var(--cm-navy); }
+.bbc-cm-form-grid input, .bbc-cm-form-grid select, .bbc-cm-field input, .bbc-cm-field select {
+  font-family:inherit; font-size:13px; font-weight:400; text-transform:none; letter-spacing:0;
+  color:var(--cm-ink); padding:9px 12px; border:1px solid var(--cm-line); border-radius:8px; background:var(--cm-surface);
+}
+.bbc-cm-form-grid input:focus, .bbc-cm-form-grid select:focus, .bbc-cm-field input:focus, .bbc-cm-field select:focus {
+  outline:none; border-color:var(--cm-gold); box-shadow:0 0 0 3px rgba(201,162,71,.18);
+}
+.bbc-cm-form-grid small, .bbc-cm-field small { font-size:11px; font-weight:400; text-transform:none; letter-spacing:0; color:var(--cm-muted); }
+
+/* status dot (verbatim) */
+.bbc-cm-status { display:inline-flex; align-items:center; gap:6px; font-size:12px; color:var(--cm-muted); }
+.bbc-cm-status__dot { width:10px; height:10px; border-radius:50%; background:#c0c8d8; display:inline-block; }
+.bbc-cm-status--good .bbc-cm-status__dot { background:var(--cm-good); }
+.bbc-cm-status--warn .bbc-cm-status__dot { background:var(--cm-warn); }
+.bbc-cm-status--bad  .bbc-cm-status__dot { background:var(--cm-bad); }
+.bbc-cm-status--idle .bbc-cm-status__dot { background:#c0c8d8; }
+.bbc-cm-status--syncing .bbc-cm-status__dot { background:var(--cm-gold); animation: cm-pulse 1.1s ease-in-out infinite; }
+@keyframes cm-pulse { 0%,100%{ box-shadow:0 0 0 0 rgba(201,162,71,.5);} 50%{ box-shadow:0 0 0 5px rgba(201,162,71,0);} }
+
+/* dark log pre (verbatim) */
+.bbc-cm-pre { background:#0d1b2a; color:#e6f0ff; padding:12px; border-radius:8px; overflow:auto; font-size:12px; max-height:320px; font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+
+/* ============================================================= *
+ * 3. NEW COMPONENTS  (sync feature — same prefix/conventions)
+ * ============================================================= */
+
+/* ---- 3.1 Overview operations bar ---------------------------- */
+.bbc-cm-opsbar {
+  display:flex; align-items:center; gap:18px; flex-wrap:wrap;
+  background:var(--cm-surface); border:1px solid var(--cm-line);
+  border-radius:12px; padding:16px 20px; margin-top:18px; box-shadow:var(--cm-shadow);
+}
+.bbc-cm-opsbar__health { display:flex; align-items:center; gap:14px; }
+.bbc-cm-ring {
+  --pct: 96; --ring: var(--cm-good);
+  width:54px; height:54px; border-radius:50%; flex:0 0 54px;
+  background: conic-gradient(var(--ring) calc(var(--pct)*1%), var(--cm-line) 0);
+  display:grid; place-items:center; position:relative;
+}
+.bbc-cm-ring::after { content:""; position:absolute; inset:6px; border-radius:50%; background:var(--cm-surface); }
+.bbc-cm-ring__val { position:relative; z-index:1; font-size:13px; font-weight:800; color:var(--cm-ink); }
+.bbc-cm-opsbar__meta .lbl { font-size:11px; text-transform:uppercase; letter-spacing:1px; color:var(--cm-muted); }
+.bbc-cm-opsbar__meta .val { font-size:15px; font-weight:700; color:var(--cm-ink); display:block; margin-top:2px; }
+.bbc-cm-opsbar__sep { width:1px; align-self:stretch; background:var(--cm-line); }
+.bbc-cm-opsbar__last { font-size:12px; color:var(--cm-muted); }
+.bbc-cm-opsbar__last b { color:var(--cm-ink); font-weight:600; }
+.bbc-cm-opsbar__cta { margin-left:auto; display:flex; gap:8px; align-items:center; }
+
+/* live progress strip for "Sync All" */
+.bbc-cm-progress { height:3px; background:var(--cm-line); border-radius:999px; overflow:hidden; margin-top:14px; display:none; }
+.bbc-cm-progress.is-on { display:block; }
+.bbc-cm-progress__bar { height:100%; width:0; background:linear-gradient(90deg, var(--cm-gold), var(--cm-gold-2)); transition: width .3s ease; }
+
+/* ---- 3.2 Connection cards ---------------------------------- */
+.bbc-cm-conn-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(290px, 1fr)); gap:16px; margin-top:18px; }
+.bbc-cm-conn {
+  position:relative; background:var(--cm-surface); border:1px solid var(--cm-line);
+  border-radius:12px; padding:18px; box-shadow:var(--cm-shadow);
+  transition: border-color .15s ease, box-shadow .15s ease, transform .12s ease;
+}
+.bbc-cm-conn:hover { box-shadow:var(--cm-shadow-lg); transform: translateY(-1px); }
+.bbc-cm-conn::before { content:""; position:absolute; left:0; top:14px; bottom:14px; width:3px; border-radius:0 3px 3px 0; background:var(--cm-line); }
+.bbc-cm-conn--connected::before { background:var(--cm-good); }
+.bbc-cm-conn--syncing::before   { background:var(--cm-gold); }
+.bbc-cm-conn--warning::before   { background:var(--cm-warn); }
+.bbc-cm-conn--failed::before    { background:var(--cm-bad); }
+.bbc-cm-conn--disconnected::before { background:var(--cm-line); }
+.bbc-cm-conn__top { display:flex; align-items:center; gap:12px; }
+.bbc-cm-conn__icon {
+  width:40px; height:40px; flex:0 0 40px; border-radius:10px; display:grid; place-items:center;
+  font-weight:800; font-size:15px; color:#fff; letter-spacing:.5px;
+}
+.bbc-cm-conn__name { font-size:14px; font-weight:700; color:var(--cm-ink); }
+.bbc-cm-conn__sub  { font-size:11px; color:var(--cm-muted); margin-top:1px; }
+.bbc-cm-conn__state { margin-left:auto; }
+.bbc-cm-conn__rows { margin:14px 0 0; display:grid; gap:8px; }
+.bbc-cm-conn__row { display:flex; justify-content:space-between; align-items:center; font-size:12px; }
+.bbc-cm-conn__row .k { color:var(--cm-muted); }
+.bbc-cm-conn__row .v { color:var(--cm-ink); font-weight:600; }
+.bbc-cm-io { display:inline-flex; gap:5px; }
+.bbc-cm-io span { display:inline-flex; align-items:center; gap:3px; font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:.5px; padding:2px 7px; border-radius:6px; border:1px solid var(--cm-line); color:var(--cm-muted); }
+.bbc-cm-io span.on { color:var(--cm-ink); border-color:var(--cm-gold); background:rgba(201,162,71,.08); }
+.bbc-cm-conn__foot { display:flex; gap:6px; margin-top:16px; padding-top:14px; border-top:1px solid var(--cm-line); flex-wrap:wrap; }
+.bbc-cm-conn__spin { display:none; }
+.bbc-cm-conn--syncing .bbc-cm-conn__spin { display:inline-flex; }
+.bbc-cm-spinner { width:13px; height:13px; border-radius:50%; border:2px solid rgba(201,162,71,.3); border-top-color:var(--cm-gold); display:inline-block; animation: cm-spin .7s linear infinite; }
+@keyframes cm-spin { to { transform: rotate(360deg); } }
+
+/* brand icon colours (placeholders — swap for real logos) */
+.ic-getmyboat  { background:var(--src-getmyboat); }
+.ic-boatsetter { background:var(--src-boatsetter); }
+.ic-airbnb     { background:var(--src-airbnb); }
+.ic-clickboat  { background:var(--src-clickboat); }
+.ic-ical       { background:var(--src-ical); }
+
+/* ---- 3.3 Toggle switch ------------------------------------- */
+.bbc-cm-toggle { position:relative; display:inline-flex; align-items:center; gap:10px; cursor:pointer; font-size:13px; color:var(--cm-ink); font-weight:500; }
+.bbc-cm-toggle input { position:absolute; opacity:0; width:0; height:0; }
+.bbc-cm-toggle__track { width:38px; height:22px; border-radius:999px; background:var(--cm-line); position:relative; transition: background .2s ease; flex:0 0 38px; }
+.bbc-cm-toggle__track::after { content:""; position:absolute; top:3px; left:3px; width:16px; height:16px; border-radius:50%; background:#fff; box-shadow:0 1px 3px rgba(0,0,0,.3); transition: transform .2s cubic-bezier(.4,1.3,.5,1); }
+.bbc-cm-toggle input:checked + .bbc-cm-toggle__track { background:var(--cm-good); }
+.bbc-cm-toggle input:checked + .bbc-cm-toggle__track::after { transform: translateX(16px); }
+.bbc-cm-toggle input:focus-visible + .bbc-cm-toggle__track { box-shadow:0 0 0 3px rgba(201,162,71,.3); }
+
+/* ---- 3.4 ICS feed rows ------------------------------------- */
+.bbc-cm-feed { display:flex; align-items:center; gap:14px; padding:14px 0; border-bottom:1px solid var(--cm-line); }
+.bbc-cm-feed:last-child { border-bottom:0; }
+.bbc-cm-feed__icon { width:34px; height:34px; border-radius:9px; display:grid; place-items:center; color:#fff; font-weight:800; font-size:13px; flex:0 0 34px; }
+.bbc-cm-feed__main { min-width:0; flex:1; }
+.bbc-cm-feed__title { font-size:13px; font-weight:700; color:var(--cm-ink); display:flex; align-items:center; gap:8px; }
+.bbc-cm-feed__url { font-size:12px; color:var(--cm-muted); font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:420px; }
+.bbc-cm-feed__meta { font-size:11px; color:var(--cm-muted); margin-top:3px; }
+.bbc-cm-feed__actions { display:flex; gap:6px; flex-shrink:0; }
+.bbc-cm-subhead { font-size:11px; text-transform:uppercase; letter-spacing:1px; color:var(--cm-muted); font-weight:700; margin:0 0 6px; }
+.bbc-cm-copyfield { display:flex; align-items:center; gap:0; border:1px solid var(--cm-line); border-radius:8px; overflow:hidden; background:var(--cm-bg); }
+.bbc-cm-copyfield code { flex:1; background:transparent; border:0; padding:9px 12px; font-size:12px; color:var(--cm-ink); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.bbc-cm-copyfield button { border:0; border-left:1px solid var(--cm-line); background:var(--cm-surface); padding:9px 14px; cursor:pointer; font-size:12px; font-weight:600; color:var(--cm-ink); }
+.bbc-cm-copyfield button:hover { background:var(--cm-bg); }
+
+/* ---- 3.5 Conflict rows ------------------------------------- */
+.bbc-cm-conflict { display:flex; gap:14px; padding:14px 16px; border:1px solid var(--cm-line); border-radius:10px; margin-top:10px; background:var(--cm-surface); position:relative; }
+.bbc-cm-conflict::before { content:""; position:absolute; left:0; top:0; bottom:0; width:4px; border-radius:10px 0 0 10px; }
+.bbc-cm-conflict--critical::before { background:var(--cm-bad); }
+.bbc-cm-conflict--warning::before  { background:var(--cm-warn); }
+.bbc-cm-conflict--info::before     { background:var(--src-getmyboat); }
+.bbc-cm-conflict__sev { width:30px; flex:0 0 30px; display:grid; place-items:start center; padding-top:1px; }
+.bbc-cm-conflict__sev .glyph { width:24px; height:24px; border-radius:7px; display:grid; place-items:center; font-size:13px; font-weight:800; color:#fff; }
+.bbc-cm-conflict--critical .glyph { background:var(--cm-bad); }
+.bbc-cm-conflict--warning  .glyph { background:var(--cm-warn); }
+.bbc-cm-conflict--info     .glyph { background:var(--src-getmyboat); }
+.bbc-cm-conflict__body { flex:1; min-width:0; }
+.bbc-cm-conflict__title { font-size:13px; font-weight:700; color:var(--cm-ink); }
+.bbc-cm-conflict__desc { font-size:12px; color:var(--cm-muted); margin-top:3px; line-height:1.5; }
+.bbc-cm-conflict__tags { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+.bbc-cm-tag { font-size:11px; color:var(--cm-muted); background:var(--cm-bg); border:1px solid var(--cm-line); border-radius:6px; padding:2px 8px; display:inline-flex; align-items:center; gap:4px; }
+.bbc-cm-tag .swatch { width:8px; height:8px; border-radius:2px; display:inline-block; }
+.bbc-cm-conflict__actions { display:flex; flex-direction:column; gap:6px; align-items:stretch; flex:0 0 auto; }
+
+/* ---- 3.6 Activity log (telemetry timeline) ----------------- */
+.bbc-cm-log { display:flex; flex-direction:column; }
+.bbc-cm-log__row {
+  display:grid; grid-template-columns: 150px 18px 1fr auto; gap:12px; align-items:start;
+  padding:10px 4px; border-bottom:1px solid var(--cm-line); font-size:13px; cursor:pointer;
+  transition: background .12s ease;
+}
+.bbc-cm-log__row:hover { background:var(--cm-bg); }
+.bbc-cm-log__row:last-child { border-bottom:0; }
+.bbc-cm-log__time { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size:12px; color:var(--cm-muted); white-space:nowrap; }
+.bbc-cm-log__rail { position:relative; display:grid; place-items:center; }
+.bbc-cm-log__rail .d { width:9px; height:9px; border-radius:50%; background:var(--cm-muted); margin-top:5px; }
+.bbc-cm-log__row--success .d { background:var(--cm-good); }
+.bbc-cm-log__row--failure .d { background:var(--cm-bad); }
+.bbc-cm-log__row--retry   .d { background:var(--cm-warn); }
+.bbc-cm-log__row--info    .d { background:var(--src-getmyboat); }
+.bbc-cm-log__msg { color:var(--cm-ink); line-height:1.45; }
+.bbc-cm-log__msg .ev { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size:12px; background:var(--cm-bg); border:1px solid var(--cm-line); border-radius:4px; padding:1px 6px; margin-right:6px; }
+.bbc-cm-log__msg .meta { color:var(--cm-muted); font-size:12px; }
+.bbc-cm-log__chan { display:inline-flex; align-items:center; gap:5px; font-size:11px; font-weight:600; color:var(--cm-muted); }
+.bbc-cm-log__chan .swatch { width:8px; height:8px; border-radius:2px; }
+.bbc-cm-log__detail { grid-column:1 / -1; margin:6px 0 4px 162px; display:none; }
+.bbc-cm-log__row.is-open .bbc-cm-log__detail { display:block; }
+.bbc-cm-log__row.is-open { background:var(--cm-bg); }
+.bbc-cm-log__dur { font-size:11px; color:var(--cm-muted); font-family: ui-monospace, Menlo, monospace; }
+
+/* ---- 3.7 Sync-aware calendar ------------------------------- */
+.bbc-cm-cal__toolbar { display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:14px; }
+.bbc-cm-cal__title { font-size:15px; font-weight:700; color:var(--cm-ink); }
+.bbc-cm-cal__nav { display:inline-flex; gap:4px; }
+.bbc-cm-cal__navbtn { width:30px; height:30px; border-radius:8px; border:1px solid var(--cm-line); background:var(--cm-surface); color:var(--cm-ink); cursor:pointer; font-size:14px; }
+.bbc-cm-cal__navbtn:hover { background:var(--cm-bg); }
+.bbc-cm-cal__filters { display:flex; gap:6px; margin-left:auto; flex-wrap:wrap; }
+.bbc-cm-chip { display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:600; padding:5px 11px; border-radius:999px; border:1px solid var(--cm-line); background:var(--cm-surface); color:var(--cm-muted); cursor:pointer; transition: all .12s ease; }
+.bbc-cm-chip .swatch { width:9px; height:9px; border-radius:3px; }
+.bbc-cm-chip.is-on { color:var(--cm-ink); border-color:var(--cm-ink); background:var(--cm-bg); }
+.bbc-cm-chip.is-off { opacity:.45; }
+
+.bbc-cm-cal__grid { display:grid; grid-template-columns:repeat(7, 1fr); gap:6px; }
+.bbc-cm-cal__dow { font-size:11px; text-transform:uppercase; letter-spacing:.8px; color:var(--cm-muted); text-align:center; padding:4px 0; font-weight:700; }
+.bbc-cm-cal__cell { min-height:78px; border:1px solid var(--cm-line); border-radius:8px; padding:6px; background:var(--cm-surface); position:relative; }
+.bbc-cm-cal__cell--out { background:var(--cm-bg); opacity:.55; }
+.bbc-cm-cal__cell--today { border-color:var(--cm-gold); box-shadow:0 0 0 1px var(--cm-gold) inset; }
+.bbc-cm-cal__date { font-size:12px; font-weight:700; color:var(--cm-muted); }
+.bbc-cm-cal__cell--today .bbc-cm-cal__date { color:var(--cm-ink); }
+.bbc-cm-evt { font-size:11px; font-weight:600; color:#fff; border-radius:5px; padding:2px 6px; margin-top:4px; cursor:pointer; position:relative; display:flex; align-items:center; gap:4px; line-height:1.3; }
+.bbc-cm-evt--direct    { background:var(--src-direct); }
+.bbc-cm-evt--airbnb    { background:var(--src-airbnb); }
+.bbc-cm-evt--boatsetter{ background:var(--src-boatsetter); }
+.bbc-cm-evt--getmyboat { background:var(--src-getmyboat); }
+.bbc-cm-evt--clickboat { background:var(--src-clickboat); }
+.bbc-cm-evt--ical      { background:var(--src-ical); }
+.bbc-cm-evt--external::before { content:"↧"; font-size:10px; opacity:.85; }
+.bbc-cm-evt--local::before    { content:"●"; font-size:7px; opacity:.85; }
+.bbc-cm-evt--conflict { box-shadow:0 0 0 2px var(--cm-bad), 0 0 0 4px rgba(192,57,43,.25); background-image: repeating-linear-gradient(45deg, rgba(255,255,255,.18) 0 5px, transparent 5px 10px); }
+.bbc-cm-evt[data-tip]:hover::after {
+  content: attr(data-tip); position:absolute; bottom:calc(100% + 6px); left:0; z-index:20;
+  background:var(--cm-navy); color:#fff; font-weight:500; font-size:11px; line-height:1.4;
+  padding:8px 10px; border-radius:8px; width:200px; box-shadow:var(--cm-shadow-lg); white-space:normal;
+  pointer-events:none;
+}
+.bbc-cm-cal__legend { display:flex; gap:14px; flex-wrap:wrap; margin-top:14px; padding-top:14px; border-top:1px solid var(--cm-line); font-size:12px; color:var(--cm-muted); }
+.bbc-cm-cal__legend span { display:inline-flex; align-items:center; gap:6px; }
+.bbc-cm-cal__legend .swatch { width:11px; height:11px; border-radius:3px; }
+
+/* ---- 3.8 Settings groups ----------------------------------- */
+.bbc-cm-set-group { margin-top:18px; }
+.bbc-cm-set-group__intro { margin-bottom:14px; }
+.bbc-cm-set-group__intro h3 { margin:0; font-size:14px; color:var(--cm-ink); }
+[data-theme="light"] .bbc-cm-set-group__intro h3 { color:var(--cm-navy); }
+.bbc-cm-set-group__intro p { margin:4px 0 0; font-size:12px; color:var(--cm-muted); }
+.bbc-cm-set-row { display:flex; align-items:center; justify-content:space-between; gap:20px; padding:14px 0; border-bottom:1px solid var(--cm-line); }
+.bbc-cm-set-row:last-child { border-bottom:0; }
+.bbc-cm-set-row__label { font-size:13px; font-weight:600; color:var(--cm-ink); }
+.bbc-cm-set-row__help  { font-size:12px; color:var(--cm-muted); margin-top:2px; max-width:520px; }
+.bbc-cm-set-row__control { flex:0 0 auto; }
+.bbc-cm-segmented { display:inline-flex; border:1px solid var(--cm-line); border-radius:8px; overflow:hidden; }
+.bbc-cm-segmented button { border:0; background:var(--cm-surface); color:var(--cm-muted); padding:7px 13px; font-size:12px; font-weight:600; cursor:pointer; border-right:1px solid var(--cm-line); }
+.bbc-cm-segmented button:last-child { border-right:0; }
+.bbc-cm-segmented button.is-on { background:var(--cm-navy); color:#fff; }
+[data-theme="dark"] .bbc-cm-segmented button.is-on { background:var(--cm-gold); color:var(--cm-navy); }
+
+/* ---- 3.9 Toast + modal ------------------------------------- */
+.bbc-cm-toasts { position:fixed; right:24px; bottom:24px; z-index:9999; display:flex; flex-direction:column; gap:10px; }
+.bbc-cm-toast {
+  display:flex; align-items:center; gap:10px; background:var(--cm-surface); color:var(--cm-ink);
+  border:1px solid var(--cm-line); border-left:4px solid var(--cm-good); border-radius:10px;
+  padding:12px 16px; box-shadow:var(--cm-shadow-lg); font-size:13px; font-weight:500;
+  min-width:260px; animation: cm-toast-in .25s cubic-bezier(.2,1,.4,1);
+}
+.bbc-cm-toast--error { border-left-color:var(--cm-bad); }
+.bbc-cm-toast--warn  { border-left-color:var(--cm-warn); }
+.bbc-cm-toast__ic { width:20px; height:20px; border-radius:50%; display:grid; place-items:center; color:#fff; font-size:12px; font-weight:800; background:var(--cm-good); flex:0 0 20px; }
+.bbc-cm-toast--error .bbc-cm-toast__ic { background:var(--cm-bad); }
+.bbc-cm-toast--warn  .bbc-cm-toast__ic { background:var(--cm-warn); }
+@keyframes cm-toast-in { from { opacity:0; transform: translateY(12px); } to { opacity:1; transform:none; } }
+
+.bbc-cm-modal-overlay { position:fixed; inset:0; background:rgba(8,18,34,.55); backdrop-filter:blur(2px); z-index:9000; display:none; align-items:center; justify-content:center; padding:24px; }
+.bbc-cm-modal-overlay.is-open { display:flex; animation: cm-fade .15s ease; }
+@keyframes cm-fade { from { opacity:0; } to { opacity:1; } }
+.bbc-cm-modal { background:var(--cm-surface); border-radius:14px; width:100%; max-width:520px; box-shadow:var(--cm-shadow-lg); border:1px solid var(--cm-line); overflow:hidden; animation: cm-modal-in .2s cubic-bezier(.2,1,.4,1); }
+@keyframes cm-modal-in { from { opacity:0; transform: translateY(14px) scale(.98); } to { opacity:1; transform:none; } }
+.bbc-cm-modal__head { padding:18px 22px; border-bottom:1px solid var(--cm-line); display:flex; align-items:center; gap:12px; }
+.bbc-cm-modal__head .ic { width:36px; height:36px; border-radius:10px; display:grid; place-items:center; color:#fff; font-weight:800; }
+.bbc-cm-modal__title { font-size:15px; font-weight:700; color:var(--cm-ink); }
+.bbc-cm-modal__sub { font-size:12px; color:var(--cm-muted); margin-top:1px; }
+.bbc-cm-modal__body { padding:20px 22px; }
+.bbc-cm-modal__foot { padding:16px 22px; border-top:1px solid var(--cm-line); display:flex; justify-content:flex-end; gap:8px; background:var(--cm-bg); }
+.bbc-cm-teststep { display:flex; align-items:center; gap:10px; font-size:13px; color:var(--cm-ink); padding:7px 0; }
+.bbc-cm-teststep .badge { width:18px; height:18px; border-radius:50%; display:grid; place-items:center; font-size:11px; color:#fff; font-weight:800; flex:0 0 18px; }
+.bbc-cm-teststep .badge--wait { background:var(--cm-line); color:var(--cm-muted); }
+.bbc-cm-teststep .badge--ok   { background:var(--cm-good); }
+.bbc-cm-teststep .badge--run  { background:transparent; }
+
+/* section helper */
+.bbc-cm-screen { display:none; }
+.bbc-cm-screen.is-active { display:block; }
+.bbc-cm-row2 { display:grid; grid-template-columns: 1.4fr 1fr; gap:18px; align-items:start; }
+@media (max-width: 1080px){ .bbc-cm-row2 { grid-template-columns:1fr; } }
+.bbc-cm-muted { color:var(--cm-muted); }
+.bbc-cm-flex { display:flex; align-items:center; gap:10px; }
+.bbc-cm-spacer { flex:1; }
+.bbc-cm-mt0 { margin-top:0 !important; }
+.bbc-cm-future {
+  margin-top:18px; border:1px dashed var(--cm-line); border-radius:12px; padding:16px 20px;
+  background:repeating-linear-gradient(135deg, transparent 0 12px, rgba(201,162,71,.03) 12px 24px);
+}
+.bbc-cm-future__tag { display:inline-block; font-size:10px; font-weight:800; letter-spacing:1.2px; text-transform:uppercase; color:var(--cm-gold); border:1px solid var(--cm-gold); border-radius:999px; padding:2px 8px; }
+.bbc-cm-future__grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(150px,1fr)); gap:10px; margin-top:12px; }
+.bbc-cm-future__item { font-size:12px; color:var(--cm-muted); padding:10px 12px; border:1px solid var(--cm-line); border-radius:8px; background:var(--cm-surface); }
+.bbc-cm-future__item b { display:block; color:var(--cm-ink); font-size:13px; margin-bottom:2px; }
+</style>
+</head>
+<body>
+<div class="proto-frame">
+  <!-- faux WP sidebar (scaffold only, intentionally undesigned) -->
+  <aside class="proto-sidebar">
+    <div class="proto-logo">⎈ WP Admin</div>
+    <div class="proto-item"><span class="dot"></span> Dashboard</div>
+    <div class="proto-item"><span class="dot"></span> Bookings</div>
+    <div class="proto-item"><span class="dot"></span> Boats</div>
+    <div class="proto-item is-here"><span class="dot" style="background:#c9a247"></span> Channel Manager</div>
+    <div class="proto-item"><span class="dot"></span> Settings</div>
+  </aside>
+
+  <div class="proto-main">
+    <div class="proto-adminbar">
+      <span>⚓ Ocean Charter</span>
+      <span class="grow"></span>
+      <span style="opacity:.7">design prototype · content area only</span>
+      <span class="proto-themeswitch" onclick="toggleTheme()">🌓 <span id="themeLabel">Dark mode</span></span>
+    </div>
+
+    <!-- ============================================================ -->
+    <!-- MODULE CONTENT AREA STARTS HERE                               -->
+    <!-- ============================================================ -->
+    <div class="bbc-cm-app">
+      <div class="bbc-cm-page">
+
+        <!-- Module header (existing chrome from Menu::page_header) -->
+        <header class="bbc-cm-page__header">
+          <div class="bbc-cm-page__brand">
+            <span class="bbc-cm-page__logo" aria-hidden="true">⚓</span>
+            <div>
+              <h1 class="bbc-cm-page__title">Calendar Synchronization</h1>
+              <p class="bbc-cm-page__subtitle">Channel Manager · single source of truth across every booking channel and your Captain Hub CRM.</p>
+            </div>
+          </div>
+          <nav class="bbc-cm-page__nav">
+            <button class="bbc-cm-page__tab is-active" data-screen="overview">Overview</button>
+            <button class="bbc-cm-page__tab" data-screen="channels">Channels</button>
+            <button class="bbc-cm-page__tab" data-screen="feeds">ICS Feeds</button>
+            <button class="bbc-cm-page__tab" data-screen="conflicts">Conflicts <span class="bbc-cm-pill bbc-cm-pill--bad" style="margin-left:4px;padding:1px 7px">3</span></button>
+            <button class="bbc-cm-page__tab" data-screen="calendar">Calendar</button>
+            <button class="bbc-cm-page__tab" data-screen="logs">Sync Log</button>
+            <button class="bbc-cm-page__tab" data-screen="settings">Settings</button>
+          </nav>
+        </header>
+
+        <!-- ===================== SCREEN: OVERVIEW ===================== -->
+        <section class="bbc-cm-screen is-active" id="screen-overview">
+
+          <!-- Operations bar: health + last sync + primary CTAs -->
+          <div class="bbc-cm-opsbar">
+            <div class="bbc-cm-opsbar__health">
+              <div class="bbc-cm-ring" id="healthRing" style="--pct:98.4; --ring:var(--cm-good)">
+                <span class="bbc-cm-ring__val">98%</span>
+              </div>
+              <div class="bbc-cm-opsbar__meta">
+                <span class="lbl">Fleet sync health</span>
+                <span class="val">Healthy · 11 of 12 boats</span>
+              </div>
+            </div>
+            <div class="bbc-cm-opsbar__sep"></div>
+            <div class="bbc-cm-opsbar__last">
+              <span class="lbl bbc-cm-stat__label">Last full sync</span><br>
+              <b id="lastSync">2 minutes ago</b> · 09:42 UTC · next in 13 min
+            </div>
+            <div class="bbc-cm-opsbar__cta">
+              <button class="bbc-cm-btn bbc-cm-btn--ghost" data-screen="logs">View logs</button>
+              <button class="bbc-cm-btn bbc-cm-btn--gold" id="syncAllBtn" onclick="runSyncAll()">⟳ Sync all</button>
+            </div>
+          </div>
+          <div class="bbc-cm-progress" id="syncProgress"><div class="bbc-cm-progress__bar" id="syncProgressBar"></div></div>
+
+          <!-- Telemetry stat grid (existing pattern) -->
+          <div class="bbc-cm-grid--stats">
+            <div class="bbc-cm-stat">
+              <span class="bbc-cm-stat__label">Sync events (24h)</span>
+              <span class="bbc-cm-stat__value">1,284</span>
+              <span class="bbc-cm-stat__trend bbc-cm-stat__trend--up">▲ 6.2%</span>
+            </div>
+            <div class="bbc-cm-stat bbc-cm-stat--good">
+              <span class="bbc-cm-stat__label">Success rate</span>
+              <span class="bbc-cm-stat__value">98.4%</span>
+              <span class="bbc-cm-stat__trend bbc-cm-stat__trend--up">▲ 0.3%</span>
+            </div>
+            <div class="bbc-cm-stat bbc-cm-stat--warn">
+              <span class="bbc-cm-stat__label">Failures (24h)</span>
+              <span class="bbc-cm-stat__value">21</span>
+              <span class="bbc-cm-stat__trend bbc-cm-stat__trend--down">▼ 4</span>
+            </div>
+            <div class="bbc-cm-stat">
+              <span class="bbc-cm-stat__label">Active boats</span>
+              <span class="bbc-cm-stat__value">12</span>
+            </div>
+            <div class="bbc-cm-stat bbc-cm-stat--bad">
+              <span class="bbc-cm-stat__label">Open conflicts</span>
+              <span class="bbc-cm-stat__value">3</span>
+            </div>
+          </div>
+
+          <!-- Connection cards -->
+          <div class="bbc-cm-card__head" style="margin-top:26px">
+            <h2 class="bbc-cm-card__title bbc-cm-mt0">Platform connections</h2>
+            <button class="bbc-cm-btn bbc-cm-btn--ghost bbc-cm-btn--small" data-screen="channels">Manage all →</button>
+          </div>
+
+          <div class="bbc-cm-conn-grid" id="connGrid">
+            <!-- GetMyBoat — connected -->
+            <article class="bbc-cm-conn bbc-cm-conn--connected">
+              <div class="bbc-cm-conn__top">
+                <div class="bbc-cm-conn__icon ic-getmyboat">GB</div>
+                <div>
+                  <div class="bbc-cm-conn__name">GetMyBoat</div>
+                  <div class="bbc-cm-conn__sub">8 boats linked</div>
+                </div>
+                <div class="bbc-cm-conn__state">
+                  <span class="bbc-cm-status bbc-cm-status--good"><span class="bbc-cm-status__dot"></span> Connected</span>
+                  <span class="bbc-cm-conn__spin"><span class="bbc-cm-spinner"></span></span>
+                </div>
+              </div>
+              <div class="bbc-cm-conn__rows">
+                <div class="bbc-cm-conn__row"><span class="k">Last successful sync</span><span class="v">2 min ago</span></div>
+                <div class="bbc-cm-conn__row"><span class="k">Frequency</span><span class="v">Every 15 min</span></div>
+                <div class="bbc-cm-conn__row"><span class="k">Direction</span><span class="v bbc-cm-io"><span class="on">↧ Import</span><span class="on">↥ Export</span></span></div>
+              </div>
+              <div class="bbc-cm-conn__foot">
+                <button class="bbc-cm-btn bbc-cm-btn--small" onclick="openTest('GetMyBoat','ic-getmyboat')">Test sync</button>
+                <button class="bbc-cm-btn bbc-cm-btn--ghost bbc-cm-btn--small">Edit</button>
+                <span class="bbc-cm-spacer"></span>
+                <button class="bbc-cm-btn bbc-cm-btn--danger bbc-cm-btn--small">Disconnect</button>
+              </div>
+            </article>
+
+            <!-- Boatsetter — syncing -->
+            <article class="bbc-cm-conn bbc-cm-conn--syncing">
+              <div class="bbc-cm-conn__top">
+                <div class="bbc-cm-conn__icon ic-boatsetter">BS</div>
+                <div>
+                  <div class="bbc-cm-conn__name">Boatsetter</div>
+                  <div class="bbc-cm-conn__sub">5 boats linked</div>
+                </div>
+                <div class="bbc-cm-conn__state">
+                  <span class="bbc-cm-status bbc-cm-status--syncing"><span class="bbc-cm-status__dot"></span> Syncing…</span>
+                </div>
+              </div>
+              <div class="bbc-cm-conn__rows">
+                <div class="bbc-cm-conn__row"><span class="k">Last successful sync</span><span class="v">running now</span></div>
+                <div class="bbc-cm-conn__row"><span class="k">Frequency</span><span class="v">Every 30 min</span></div>
+                <div class="bbc-cm-conn__row"><span class="k">Direction</span><span class="v bbc-cm-io"><span class="on">↧ Import</span><span class="on">↥ Export</span></span></div>
+              </div>
+              <div class="bbc-cm-conn__foot">
+                <button class="bbc-cm-btn bbc-cm-btn--small" disabled><span class="bbc-cm-spinner"></span> Test sync</button>
+                <button class="bbc-cm-btn bbc-cm-btn--ghost bbc-cm-btn--small">Edit</button>
+                <span class="bbc-cm-spacer"></span>
+                <button class="bbc-cm-btn bbc-cm-btn--danger bbc-cm-btn--small" disabled>Disconnect</button>
+              </div>
+            </article>
+
+            <!-- Airbnb — warning -->
+            <article class="bbc-cm-conn bbc-cm-conn--warning">
+              <div class="bbc-cm-conn__top">
+                <div class="bbc-cm-conn__icon ic-airbnb">Ab</div>
+                <div>
+                  <div class="bbc-cm-conn__name">Airbnb</div>
+                  <div class="bbc-cm-conn__sub">3 boats linked</div>
+                </div>
+                <div class="bbc-cm-conn__state">
+                  <span class="bbc-cm-status bbc-cm-status--warn"><span class="bbc-cm-status__dot"></span> Warning</span>
+                </div>
+              </div>
+              <div class="bbc-cm-conn__rows">
+                <div class="bbc-cm-conn__row"><span class="k">Last successful sync</span><span class="v">5 hours ago</span></div>
+                <div class="bbc-cm-conn__row"><span class="k">Frequency</span><span class="v">Every 1 hour</span></div>
+                <div class="bbc-cm-conn__row"><span class="k">Direction</span><span class="v bbc-cm-io"><span class="on">↧ Import</span><span>↥ Export</span></span></div>
+              </div>
+              <div class="bbc-cm-conn__foot">
+                <button class="bbc-cm-btn bbc-cm-btn--small" onclick="openTest('Airbnb','ic-airbnb')">Test sync</button>
+                <button class="bbc-cm-btn bbc-cm-btn--ghost bbc-cm-btn--small">Edit</button>
+                <span class="bbc-cm-spacer"></span>
+                <button class="bbc-cm-btn bbc-cm-btn--danger bbc-cm-btn--small">Disconnect</button>
+              </div>
+            </article>
+
+            <!-- Click&Boat — failed -->
+            <article class="bbc-cm-conn bbc-cm-conn--failed">
+              <div class="bbc-cm-conn__top">
+                <div class="bbc-cm-conn__icon ic-clickboat">CB</div>
+                <div>
+                  <div class="bbc-cm-conn__name">Click&amp;Boat</div>
+                  <div class="bbc-cm-conn__sub">4 boats linked</div>
+                </div>
+                <div class="bbc-cm-conn__state">
+                  <span class="bbc-cm-status bbc-cm-status--bad"><span class="bbc-cm-status__dot"></span> Failed</span>
+                </div>
+              </div>
+              <div class="bbc-cm-conn__rows">
+                <div class="bbc-cm-conn__row"><span class="k">Last successful sync</span><span class="v" style="color:var(--cm-bad)">yesterday 18:10</span></div>
+                <div class="bbc-cm-conn__row"><span class="k">Frequency</span><span class="v">Every 15 min</span></div>
+                <div class="bbc-cm-conn__row"><span class="k">Circuit breaker</span><span class="v"><span class="bbc-cm-pill bbc-cm-pill--bad">Open</span></span></div>
+              </div>
+              <div class="bbc-cm-conn__foot">
+                <button class="bbc-cm-btn bbc-cm-btn--warn bbc-cm-btn--small">Reset &amp; retry</button>
+                <button class="bbc-cm-btn bbc-cm-btn--ghost bbc-cm-btn--small">Edit</button>
+                <span class="bbc-cm-spacer"></span>
+                <button class="bbc-cm-btn bbc-cm-btn--danger bbc-cm-btn--small">Disconnect</button>
+              </div>
+            </article>
+
+            <!-- Generic iCal — disconnected -->
+            <article class="bbc-cm-conn bbc-cm-conn--disconnected">
+              <div class="bbc-cm-conn__top">
+                <div class="bbc-cm-conn__icon ic-ical">iC</div>
+                <div>
+                  <div class="bbc-cm-conn__name">Generic iCal Feed</div>
+                  <div class="bbc-cm-conn__sub">Not connected</div>
+                </div>
+                <div class="bbc-cm-conn__state">
+                  <span class="bbc-cm-status bbc-cm-status--idle"><span class="bbc-cm-status__dot"></span> Disconnected</span>
+                </div>
+              </div>
+              <div class="bbc-cm-conn__rows">
+                <div class="bbc-cm-conn__row"><span class="k">Last successful sync</span><span class="v bbc-cm-muted">—</span></div>
+                <div class="bbc-cm-conn__row"><span class="k">Frequency</span><span class="v bbc-cm-muted">—</span></div>
+                <div class="bbc-cm-conn__row"><span class="k">Supports</span><span class="v bbc-cm-io"><span>↧ Import</span><span>↥ Export</span></span></div>
+              </div>
+              <div class="bbc-cm-conn__foot">
+                <button class="bbc-cm-btn bbc-cm-btn--small" data-screen="feeds">Connect</button>
+                <span class="bbc-cm-spacer"></span>
+                <span class="bbc-cm-muted" style="font-size:12px;align-self:center">ICS · import &amp; export</span>
+              </div>
+            </article>
+
+            <!-- Add channel (future-ready slot) -->
+            <article class="bbc-cm-conn" style="border-style:dashed; display:flex; align-items:center; justify-content:center; min-height:200px; text-align:center;">
+              <div>
+                <div style="font-size:26px; line-height:1; color:var(--cm-muted)">＋</div>
+                <div style="margin-top:8px; font-weight:700; color:var(--cm-ink)">Add a channel</div>
+                <div class="bbc-cm-muted" style="font-size:12px; margin-top:4px; max-width:200px">Direct OTA APIs &amp; webhooks arriving soon</div>
+              </div>
+            </article>
+          </div>
+        </section>
+
+        <!-- ===================== SCREEN: CHANNELS ===================== -->
+        <section class="bbc-cm-screen" id="screen-channels">
+          <div class="bbc-cm-notice bbc-cm-notice--success" style="display:none" id="channelsNotice"></div>
+          <div class="bbc-cm-card">
+            <div class="bbc-cm-card__head">
+              <h2 class="bbc-cm-card__title">Connected boats &amp; channels</h2>
+              <div class="bbc-cm-flex">
+                <select class="bbc-cm-field" style="padding:7px 10px;border:1px solid var(--cm-line);border-radius:8px;font-size:12px;background:var(--cm-surface);color:var(--cm-ink)">
+                  <option>All channels</option><option>GetMyBoat</option><option>Boatsetter</option><option>Airbnb</option><option>Click&amp;Boat</option><option>iCal</option>
+                </select>
+                <button class="bbc-cm-btn bbc-cm-btn--small">⟳ Force sync all</button>
+              </div>
+            </div>
+            <table class="bbc-cm-table">
+              <thead><tr>
+                <th>Boat</th><th>Channel</th><th>External ID</th><th>Status</th><th>Last sync (UTC)</th><th>Failures</th><th>Actions</th>
+              </tr></thead>
+              <tbody>
+                <tr>
+                  <td><strong>Aurora 42</strong><br><span class="bbc-cm-link">Edit boat</span></td>
+                  <td><span class="bbc-cm-log__chan"><span class="swatch" style="background:var(--src-getmyboat)"></span> GetMyBoat</span></td>
+                  <td><code class="bbc-cm-code">gmb_88213</code></td>
+                  <td><span class="bbc-cm-pill bbc-cm-pill--good">Healthy</span></td>
+                  <td>09:42</td><td>0</td>
+                  <td class="bbc-cm-flex"><button class="bbc-cm-btn bbc-cm-btn--small">Force sync</button><button class="bbc-cm-btn bbc-cm-btn--ghost bbc-cm-btn--small">Reconcile</button></td>
+                </tr>
+                <tr>
+                  <td><strong>Aurora 42</strong><br><span class="bbc-cm-link">Edit boat</span></td>
+                  <td><span class="bbc-cm-log__chan"><span class="swatch" style="background:var(--src-airbnb)"></span> Airbnb</span></td>
+                  <td><code class="bbc-cm-code">abnb_5520</code></td>
+                  <td><span class="bbc-cm-pill bbc-cm-pill--warn">Degraded</span></td>
+                  <td>04:30</td><td>3</td>
+                  <td class="bbc-cm-flex"><button class="bbc-cm-btn bbc-cm-btn--small">Force sync</button><button class="bbc-cm-btn bbc-cm-btn--ghost bbc-cm-btn--small">Reconcile</button></td>
+                </tr>
+                <tr>
+                  <td><strong>Sea Breeze</strong><br><span class="bbc-cm-link">Edit boat</span></td>
+                  <td><span class="bbc-cm-log__chan"><span class="swatch" style="background:var(--src-clickboat)"></span> Click&amp;Boat</span></td>
+                  <td><code class="bbc-cm-code">cab_19077</code></td>
+                  <td><span class="bbc-cm-pill bbc-cm-pill--bad">Circuit open</span></td>
+                  <td>yest. 18:10</td><td>11</td>
+                  <td class="bbc-cm-flex"><button class="bbc-cm-btn bbc-cm-btn--small">Force sync</button><button class="bbc-cm-btn bbc-cm-btn--warn bbc-cm-btn--small">Reset circuit</button></td>
+                </tr>
+                <tr>
+                  <td><strong>Blue Marlin</strong><br><span class="bbc-cm-link">Edit boat</span></td>
+                  <td><span class="bbc-cm-log__chan"><span class="swatch" style="background:var(--src-boatsetter)"></span> Boatsetter</span></td>
+                  <td><code class="bbc-cm-code">bst_44120</code></td>
+                  <td><span class="bbc-cm-status bbc-cm-status--syncing"><span class="bbc-cm-status__dot"></span> Syncing</span></td>
+                  <td>running</td><td>0</td>
+                  <td class="bbc-cm-flex"><button class="bbc-cm-btn bbc-cm-btn--small" disabled>Force sync</button><button class="bbc-cm-btn bbc-cm-btn--ghost bbc-cm-btn--small" disabled>Reconcile</button></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="bbc-cm-muted" style="font-size:12px;margin-top:14px">Per-boat connection is configured in the boat editor metabox. This table mirrors the existing <code class="bbc-cm-code">ChannelsPage</code> renderer with the connection-card layer added on the Overview.</p>
+        </section>
+
+        <!-- ===================== SCREEN: ICS FEEDS ===================== -->
+        <section class="bbc-cm-screen" id="screen-feeds">
+          <div class="bbc-cm-row2">
+            <!-- Import feeds -->
+            <div>
+              <div class="bbc-cm-card">
+                <h2 class="bbc-cm-card__title">Import external ICS feeds</h2>
+                <p class="bbc-cm-muted bbc-cm-mt0" style="font-size:12px;margin-top:-6px;margin-bottom:14px">Pull availability from any platform that publishes an iCalendar URL. Imported events block the boat automatically.</p>
+
+                <div class="bbc-cm-form-grid">
+                  <label class="bbc-cm-form-grid__full">Feed URL
+                    <input type="url" placeholder="https://www.airbnb.com/calendar/ical/12345.ics?s=…">
+                  </label>
+                  <label>Source platform
+                    <select><option>Airbnb</option><option>Boatsetter</option><option>GetMyBoat</option><option>Click&amp;Boat</option><option>Other / Generic</option></select>
+                  </label>
+                  <label>Assign to boat
+                    <select><option>Aurora 42</option><option>Sea Breeze</option><option>Blue Marlin</option><option>— Whole fleet —</option></select>
+                  </label>
+                  <label>Sync frequency
+                    <select><option>Every 15 minutes</option><option>Every 30 minutes</option><option selected>Every hour</option><option>Every 6 hours</option><option>Daily</option></select>
+                  </label>
+                  <label>&nbsp;
+                    <span class="bbc-cm-toggle" style="padding-top:6px"><input type="checkbox" checked><span class="bbc-cm-toggle__track"></span> Auto-block on import</span>
+                  </label>
+                  <div class="bbc-cm-form-grid__full bbc-cm-flex">
+                    <button class="bbc-cm-btn">＋ Add import feed</button>
+                    <button class="bbc-cm-btn bbc-cm-btn--ghost" onclick="testFeed(this)">Test feed</button>
+                    <span id="feedTestResult" class="bbc-cm-status" style="font-size:12px"></span>
+                  </div>
+                </div>
+
+                <hr style="border:0;border-top:1px solid var(--cm-line);margin:20px 0 6px">
+                <p class="bbc-cm-subhead">Active import feeds</p>
+
+                <div class="bbc-cm-feed">
+                  <div class="bbc-cm-feed__icon ic-airbnb">Ab</div>
+                  <div class="bbc-cm-feed__main">
+                    <div class="bbc-cm-feed__title">Airbnb · Aurora 42 <span class="bbc-cm-pill bbc-cm-pill--good">Synced</span></div>
+                    <div class="bbc-cm-feed__url">https://airbnb.com/calendar/ical/5520.ics?s=••••</div>
+                    <div class="bbc-cm-feed__meta">Every hour · last pull 12 min ago · 7 events imported</div>
+                  </div>
+                  <div class="bbc-cm-feed__actions"><button class="bbc-cm-btn bbc-cm-btn--ghost bbc-cm-btn--small">Edit</button><button class="bbc-cm-btn bbc-cm-btn--danger bbc-cm-btn--small">Remove</button></div>
+                </div>
+
+                <div class="bbc-cm-feed">
+                  <div class="bbc-cm-feed__icon ic-ical">iC</div>
+                  <div class="bbc-cm-feed__main">
+                    <div class="bbc-cm-feed__title">Generic · Sea Breeze <span class="bbc-cm-pill bbc-cm-pill--warn">Stale 26h</span></div>
+                    <div class="bbc-cm-feed__url">https://marina-system.example/cal/seabreeze.ics</div>
+                    <div class="bbc-cm-feed__meta">Daily · last successful pull 26h ago · feed returned 404</div>
+                  </div>
+                  <div class="bbc-cm-feed__actions"><button class="bbc-cm-btn bbc-cm-btn--small">Retry now</button><button class="bbc-cm-btn bbc-cm-btn--danger bbc-cm-btn--small">Remove</button></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Export feeds -->
+            <div>
+              <div class="bbc-cm-card">
+                <h2 class="bbc-cm-card__title">Export feeds (publish your calendar)</h2>
+                <p class="bbc-cm-muted bbc-cm-mt0" style="font-size:12px;margin-top:-6px;margin-bottom:14px">Give any external platform a read-only ICS URL of your confirmed bookings. Rotate the token to revoke access instantly.</p>
+
+                <p class="bbc-cm-subhead">Aurora 42 — export URL</p>
+                <div class="bbc-cm-copyfield">
+                  <code id="icsUrl">https://oceancharter.com/?bbc_ics=aurora42&token=a91f…7c2</code>
+                  <button onclick="copyIcs(this)">Copy</button>
+                </div>
+                <div class="bbc-cm-flex" style="margin-top:12px">
+                  <button class="bbc-cm-btn bbc-cm-btn--ghost bbc-cm-btn--small" onclick="toast('Feed token regenerated — old URL revoked','warn')">⟳ Regenerate token</button>
+                  <span class="bbc-cm-muted" style="font-size:11px">Last rotated 14 days ago</span>
+                </div>
+
+                <hr style="border:0;border-top:1px solid var(--cm-line);margin:18px 0">
+
+                <div class="bbc-cm-set-row" style="padding-top:0">
+                  <div>
+                    <div class="bbc-cm-set-row__label">Feed privacy</div>
+                    <div class="bbc-cm-set-row__help">Hide guest details; export busy/blocked blocks only.</div>
+                  </div>
+                  <div class="bbc-cm-set-row__control">
+                    <span class="bbc-cm-toggle"><input type="checkbox" checked><span class="bbc-cm-toggle__track"></span></span>
+                  </div>
+                </div>
+                <div class="bbc-cm-set-row">
+                  <div>
+                    <div class="bbc-cm-set-row__label">Include pending holds</div>
+                    <div class="bbc-cm-set-row__help">Export not-yet-confirmed reservations as tentative blocks.</div>
+                  </div>
+                  <div class="bbc-cm-set-row__control">
+                    <span class="bbc-cm-toggle"><input type="checkbox"><span class="bbc-cm-toggle__track"></span></span>
+                  </div>
+                </div>
+
+                <p class="bbc-cm-subhead" style="margin-top:18px">Status</p>
+                <div class="bbc-cm-flex" style="gap:8px;flex-wrap:wrap">
+                  <span class="bbc-cm-pill bbc-cm-pill--good">Live</span>
+                  <span class="bbc-cm-muted" style="font-size:12px">Pulled by 3 platforms · 41 hits / 24h</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ===================== SCREEN: CONFLICTS ===================== -->
+        <section class="bbc-cm-screen" id="screen-conflicts">
+          <div class="bbc-cm-card">
+            <div class="bbc-cm-card__head">
+              <h2 class="bbc-cm-card__title">Conflicts &amp; sync issues</h2>
+              <div class="bbc-cm-flex">
+                <span class="bbc-cm-pill bbc-cm-pill--bad">1 critical</span>
+                <span class="bbc-cm-pill bbc-cm-pill--warn">2 warnings</span>
+                <span class="bbc-cm-pill bbc-cm-pill--info">1 info</span>
+              </div>
+            </div>
+
+            <!-- overlapping reservation (critical) -->
+            <div class="bbc-cm-conflict bbc-cm-conflict--critical">
+              <div class="bbc-cm-conflict__sev"><span class="glyph">!</span></div>
+              <div class="bbc-cm-conflict__body">
+                <div class="bbc-cm-conflict__title">Double booking — overlapping reservations</div>
+                <div class="bbc-cm-conflict__desc">An Airbnb import (Jul 14–18) overlaps a direct booking <code class="bbc-cm-code">#BK-2291</code> (Jul 16–20) on the same boat. One guest must be relocated or refunded.</div>
+                <div class="bbc-cm-conflict__tags">
+                  <span class="bbc-cm-tag">Aurora 42</span>
+                  <span class="bbc-cm-tag"><span class="swatch" style="background:var(--src-airbnb)"></span> Airbnb ↔ <span class="swatch" style="background:var(--src-direct)"></span> Direct</span>
+                  <span class="bbc-cm-tag">detected 6 min ago</span>
+                </div>
+              </div>
+              <div class="bbc-cm-conflict__actions">
+                <button class="bbc-cm-btn bbc-cm-btn--small">Review &amp; resolve</button>
+                <button class="bbc-cm-btn bbc-cm-btn--ghost bbc-cm-btn--small">Open calendar</button>
+                <button class="bbc-cm-btn bbc-cm-btn--ghost bbc-cm-btn--small">Dismiss</button>
+              </div>
+            </div>
+
+            <!-- stale feed (warning) -->
+            <div class="bbc-cm-conflict bbc-cm-conflict--warning">
+              <div class="bbc-cm-conflict__sev"><span class="glyph">⟳</span></div>
+              <div class="bbc-cm-conflict__body">
+                <div class="bbc-cm-conflict__title">Stale feed — no successful pull in 26 hours</div>
+                <div class="bbc-cm-conflict__desc">The generic ICS feed for Sea Breeze returned <code class="bbc-cm-code">HTTP 404</code> on the last 4 attempts. Availability may be out of date.</div>
+                <div class="bbc-cm-conflict__tags">
+                  <span class="bbc-cm-tag">Sea Breeze</span>
+                  <span class="bbc-cm-tag"><span class="swatch" style="background:var(--src-ical)"></span> Generic iCal</span>
+                  <span class="bbc-cm-tag">last ok 26h ago</span>
+                </div>
+              </div>
+              <div class="bbc-cm-conflict__actions">
+                <button class="bbc-cm-btn bbc-cm-btn--small">Retry now</button>
+                <button class="bbc-cm-btn bbc-cm-btn--ghost bbc-cm-btn--small">Edit feed</button>
+                <button class="bbc-cm-btn bbc-cm-btn--ghost bbc-cm-btn--small">Dismiss</button>
+              </div>
+            </div>
+
+            <!-- timezone conflict (warning) -->
+            <div class="bbc-cm-conflict bbc-cm-conflict--warning">
+              <div class="bbc-cm-conflict__sev"><span class="glyph">◷</span></div>
+              <div class="bbc-cm-conflict__body">
+                <div class="bbc-cm-conflict__title">Timezone mismatch on imported event</div>
+                <div class="bbc-cm-conflict__desc">Click&amp;Boat event arrived as floating time (no TZ). Interpreted as <b>Europe/Athens</b> per fleet default — verify the check-in boundary.</div>
+                <div class="bbc-cm-conflict__tags">
+                  <span class="bbc-cm-tag">Blue Marlin</span>
+                  <span class="bbc-cm-tag"><span class="swatch" style="background:var(--src-clickboat)"></span> Click&amp;Boat</span>
+                  <span class="bbc-cm-tag">1 event</span>
+                </div>
+              </div>
+              <div class="bbc-cm-conflict__actions">
+                <button class="bbc-cm-btn bbc-cm-btn--small">Set timezone</button>
+                <button class="bbc-cm-btn bbc-cm-btn--ghost bbc-cm-btn--small">Keep default</button>
+              </div>
+            </div>
+
+            <!-- duplicate event (info) -->
+            <div class="bbc-cm-conflict bbc-cm-conflict--info">
+              <div class="bbc-cm-conflict__sev"><span class="glyph">⧉</span></div>
+              <div class="bbc-cm-conflict__body">
+                <div class="bbc-cm-conflict__title">Duplicate event detected &amp; auto-merged</div>
+                <div class="bbc-cm-conflict__desc">The same reservation appeared from both the GetMyBoat API and its ICS feed. We kept the API record and ignored the duplicate UID.</div>
+                <div class="bbc-cm-conflict__tags">
+                  <span class="bbc-cm-tag">Aurora 42</span>
+                  <span class="bbc-cm-tag"><span class="swatch" style="background:var(--src-getmyboat)"></span> GetMyBoat</span>
+                  <span class="bbc-cm-tag">auto-resolved</span>
+                </div>
+              </div>
+              <div class="bbc-cm-conflict__actions">
+                <button class="bbc-cm-btn bbc-cm-btn--ghost bbc-cm-btn--small">View detail</button>
+                <button class="bbc-cm-btn bbc-cm-btn--ghost bbc-cm-btn--small">Dismiss</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ===================== SCREEN: CALENDAR ===================== -->
+        <section class="bbc-cm-screen" id="screen-calendar">
+          <div class="bbc-cm-card">
+            <div class="bbc-cm-cal__toolbar">
+              <div class="bbc-cm-cal__nav">
+                <button class="bbc-cm-cal__navbtn">‹</button>
+                <button class="bbc-cm-cal__navbtn">›</button>
+              </div>
+              <span class="bbc-cm-cal__title">July 2026 · Aurora 42</span>
+              <select class="bbc-cm-field" style="padding:6px 10px;border:1px solid var(--cm-line);border-radius:8px;font-size:12px;background:var(--cm-surface);color:var(--cm-ink)">
+                <option>Aurora 42</option><option>Sea Breeze</option><option>Blue Marlin</option>
+              </select>
+              <div class="bbc-cm-cal__filters" id="calFilters">
+                <button class="bbc-cm-chip is-on" data-src="direct"><span class="swatch" style="background:var(--src-direct)"></span> Direct</button>
+                <button class="bbc-cm-chip is-on" data-src="airbnb"><span class="swatch" style="background:var(--src-airbnb)"></span> Airbnb</button>
+                <button class="bbc-cm-chip is-on" data-src="boatsetter"><span class="swatch" style="background:var(--src-boatsetter)"></span> Boatsetter</button>
+                <button class="bbc-cm-chip is-on" data-src="getmyboat"><span class="swatch" style="background:var(--src-getmyboat)"></span> GetMyBoat</button>
+                <button class="bbc-cm-chip is-on" data-src="clickboat"><span class="swatch" style="background:var(--src-clickboat)"></span> Click&amp;Boat</button>
+              </div>
+            </div>
+
+            <div class="bbc-cm-cal__grid">
+              <div class="bbc-cm-cal__dow">Mon</div><div class="bbc-cm-cal__dow">Tue</div><div class="bbc-cm-cal__dow">Wed</div><div class="bbc-cm-cal__dow">Thu</div><div class="bbc-cm-cal__dow">Fri</div><div class="bbc-cm-cal__dow">Sat</div><div class="bbc-cm-cal__dow">Sun</div>
+              <!-- week 1 -->
+              <div class="bbc-cm-cal__cell bbc-cm-cal__cell--out"><span class="bbc-cm-cal__date">29</span></div>
+              <div class="bbc-cm-cal__cell bbc-cm-cal__cell--out"><span class="bbc-cm-cal__date">30</span></div>
+              <div class="bbc-cm-cal__cell"><span class="bbc-cm-cal__date">1</span></div>
+              <div class="bbc-cm-cal__cell"><span class="bbc-cm-cal__date">2</span></div>
+              <div class="bbc-cm-cal__cell"><span class="bbc-cm-cal__date">3</span><div class="bbc-cm-evt bbc-cm-evt--direct bbc-cm-evt--local" data-src="direct" data-tip="Direct booking #BK-2210 · Smith party (4) · confirmed">BK-2210</div></div>
+              <div class="bbc-cm-cal__cell"><span class="bbc-cm-cal__date">4</span><div class="bbc-cm-evt bbc-cm-evt--direct bbc-cm-evt--local" data-src="direct" data-tip="Direct booking #BK-2210 (cont.)">BK-2210</div></div>
+              <div class="bbc-cm-cal__cell"><span class="bbc-cm-cal__date">5</span></div>
+              <!-- week 2 -->
+              <div class="bbc-cm-cal__cell"><span class="bbc-cm-cal__date">6</span><div class="bbc-cm-evt bbc-cm-evt--boatsetter bbc-cm-evt--external" data-src="boatsetter" data-tip="Boatsetter import · imported 2h ago · auto-blocked">Boatsetter</div></div>
+              <div class="bbc-cm-cal__cell"><span class="bbc-cm-cal__date">7</span><div class="bbc-cm-evt bbc-cm-evt--boatsetter bbc-cm-evt--external" data-src="boatsetter" data-tip="Boatsetter import (cont.)">Boatsetter</div></div>
+              <div class="bbc-cm-cal__cell"><span class="bbc-cm-cal__date">8</span></div>
+              <div class="bbc-cm-cal__cell"><span class="bbc-cm-cal__date">9</span><div class="bbc-cm-evt bbc-cm-evt--getmyboat bbc-cm-evt--external" data-src="getmyboat" data-tip="GetMyBoat reservation · synced via API">GetMyBoat</div></div>
+              <div class="bbc-cm-cal__cell"><span class="bbc-cm-cal__date">10</span><div class="bbc-cm-evt bbc-cm-evt--getmyboat bbc-cm-evt--external" data-src="getmyboat" data-tip="GetMyBoat reservation (cont.)">GetMyBoat</div></div>
+              <div class="bbc-cm-cal__cell"><span class="bbc-cm-cal__date">11</span></div>
+              <div class="bbc-cm-cal__cell"><span class="bbc-cm-cal__date">12</span></div>
+              <!-- week 3 with conflict -->
+              <div class="bbc-cm-cal__cell"><span class="bbc-cm-cal__date">13</span></div>
+              <div class="bbc-cm-cal__cell"><span class="bbc-cm-cal__date">14</span><div class="bbc-cm-evt bbc-cm-evt--airbnb bbc-cm-evt--external bbc-cm-evt--conflict" data-src="airbnb" data-tip="⚠ CONFLICT: Airbnb import (Jul 14–18) overlaps direct #BK-2291 (Jul 16–20)">Airbnb ⚠</div></div>
+              <div class="bbc-cm-cal__cell"><span class="bbc-cm-cal__date">15</span><div class="bbc-cm-evt bbc-cm-evt--airbnb bbc-cm-evt--external bbc-cm-evt--conflict" data-src="airbnb" data-tip="⚠ CONFLICT: overlapping reservations">Airbnb ⚠</div></div>
+              <div class="bbc-cm-cal__cell bbc-cm-cal__cell--today"><span class="bbc-cm-cal__date">16</span><div class="bbc-cm-evt bbc-cm-evt--direct bbc-cm-evt--local bbc-cm-evt--conflict" data-src="direct" data-tip="⚠ CONFLICT: Direct #BK-2291 overlaps Airbnb import">BK-2291 ⚠</div></div>
+              <div class="bbc-cm-cal__cell"><span class="bbc-cm-cal__date">17</span><div class="bbc-cm-evt bbc-cm-evt--direct bbc-cm-evt--local" data-src="direct" data-tip="Direct booking #BK-2291 (cont.)">BK-2291</div></div>
+              <div class="bbc-cm-cal__cell"><span class="bbc-cm-cal__date">18</span><div class="bbc-cm-evt bbc-cm-evt--direct bbc-cm-evt--local" data-src="direct" data-tip="Direct booking #BK-2291 (cont.)">BK-2291</div></div>
+              <div class="bbc-cm-cal__cell"><span class="bbc-cm-cal__date">19</span><div class="bbc-cm-evt bbc-cm-evt--direct bbc-cm-evt--local" data-src="direct" data-tip="Direct booking #BK-2291 (cont.)">BK-2291</div></div>
+              <!-- week 4 -->
+              <div class="bbc-cm-cal__cell"><span class="bbc-cm-cal__date">20</span></div>
+              <div class="bbc-cm-cal__cell"><span class="bbc-cm-cal__date">21</span><div class="bbc-cm-evt bbc-cm-evt--clickboat bbc-cm-evt--external" data-src="clickboat" data-tip="Click&amp;Boat import · timezone unverified">Click&amp;Boat</div></div>
+              <div class="bbc-cm-cal__cell"><span class="bbc-cm-cal__date">22</span><div class="bbc-cm-evt bbc-cm-evt--clickboat bbc-cm-evt--external" data-src="clickboat" data-tip="Click&amp;Boat import (cont.)">Click&amp;Boat</div></div>
+              <div class="bbc-cm-cal__cell"><span class="bbc-cm-cal__date">23</span></div>
+              <div class="bbc-cm-cal__cell"><span class="bbc-cm-cal__date">24</span></div>
+              <div class="bbc-cm-cal__cell"><span class="bbc-cm-cal__date">25</span><div class="bbc-cm-evt bbc-cm-evt--direct bbc-cm-evt--local" data-src="direct" data-tip="Direct booking #BK-2304">BK-2304</div></div>
+              <div class="bbc-cm-cal__cell"><span class="bbc-cm-cal__date">26</span></div>
+            </div>
+
+            <div class="bbc-cm-cal__legend">
+              <span><span class="swatch" style="background:var(--src-direct)"></span> ● Direct / local</span>
+              <span><span class="swatch" style="background:var(--src-airbnb)"></span> ↧ Imported (external)</span>
+              <span><span class="swatch" style="background:var(--cm-bad);box-shadow:0 0 0 2px rgba(192,57,43,.3)"></span> Conflict</span>
+              <span class="bbc-cm-muted">● local marker · ↧ external import marker · hover an event for detail</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- ===================== SCREEN: SYNC LOG ===================== -->
+        <section class="bbc-cm-screen" id="screen-logs">
+          <div class="bbc-cm-card">
+            <div class="bbc-cm-card__head">
+              <h2 class="bbc-cm-card__title">Activity &amp; sync telemetry</h2>
+              <div class="bbc-cm-flex" style="gap:8px;flex-wrap:wrap">
+                <select class="bbc-cm-field" style="padding:6px 10px;border:1px solid var(--cm-line);border-radius:8px;font-size:12px;background:var(--cm-surface);color:var(--cm-ink)"><option>All channels</option><option>GetMyBoat</option><option>Airbnb</option></select>
+                <select class="bbc-cm-field" style="padding:6px 10px;border:1px solid var(--cm-line);border-radius:8px;font-size:12px;background:var(--cm-surface);color:var(--cm-ink)"><option>All events</option><option>Success</option><option>Failure</option><option>Retry</option></select>
+                <button class="bbc-cm-btn bbc-cm-btn--ghost bbc-cm-btn--small">Export CSV</button>
+              </div>
+            </div>
+
+            <div class="bbc-cm-log">
+              <div class="bbc-cm-log__row bbc-cm-log__row--success" onclick="this.classList.toggle('is-open')">
+                <span class="bbc-cm-log__time">09:42:07 UTC</span>
+                <span class="bbc-cm-log__rail"><span class="d"></span></span>
+                <span class="bbc-cm-log__msg"><span class="ev">booking.push</span> Exported <b>#BK-2304</b> to GetMyBoat · 1 event written <span class="meta">· Aurora 42</span></span>
+                <span class="bbc-cm-log__chan"><span class="swatch" style="background:var(--src-getmyboat)"></span> GetMyBoat <span class="bbc-cm-log__dur">· 380ms</span></span>
+                <div class="bbc-cm-log__detail"><pre class="bbc-cm-pre">POST /v2/calendar/blocks  →  201 Created
+{ "external_id": "gmb_88213", "uid": "BK-2304@oceancharter",
+  "start": "2026-07-25", "end": "2026-07-27", "status": "blocked" }</pre></div>
+              </div>
+
+              <div class="bbc-cm-log__row bbc-cm-log__row--info" onclick="this.classList.toggle('is-open')">
+                <span class="bbc-cm-log__time">09:41:55 UTC</span>
+                <span class="bbc-cm-log__rail"><span class="d"></span></span>
+                <span class="bbc-cm-log__msg"><span class="ev">feed.pull</span> Imported 7 events from Airbnb · 1 new block <span class="meta">· Aurora 42</span></span>
+                <span class="bbc-cm-log__chan"><span class="swatch" style="background:var(--src-airbnb)"></span> Airbnb <span class="bbc-cm-log__dur">· 1.2s</span></span>
+                <div class="bbc-cm-log__detail"><pre class="bbc-cm-pre">GET https://airbnb.com/calendar/ical/5520.ics  →  200 OK (7 VEVENT)
+parsed=7  new=1  unchanged=6  conflicts=1  → queued conflict #C-118</pre></div>
+              </div>
+
+              <div class="bbc-cm-log__row bbc-cm-log__row--retry" onclick="this.classList.toggle('is-open')">
+                <span class="bbc-cm-log__time">09:40:12 UTC</span>
+                <span class="bbc-cm-log__rail"><span class="d"></span></span>
+                <span class="bbc-cm-log__msg"><span class="ev">booking.push</span> Retry 2/5 after timeout · backing off 30s <span class="meta">· Blue Marlin</span></span>
+                <span class="bbc-cm-log__chan"><span class="swatch" style="background:var(--src-boatsetter)"></span> Boatsetter <span class="bbc-cm-log__dur">· retry</span></span>
+                <div class="bbc-cm-log__detail"><pre class="bbc-cm-pre">attempt=2  prev_error="cURL 28: Operation timed out after 10001ms"
+next_attempt_at=2026-07-... +30s  circuit=closed (2/5 failures)</pre></div>
+              </div>
+
+              <div class="bbc-cm-log__row bbc-cm-log__row--failure" onclick="this.classList.toggle('is-open')">
+                <span class="bbc-cm-log__time">09:38:44 UTC</span>
+                <span class="bbc-cm-log__rail"><span class="d"></span></span>
+                <span class="bbc-cm-log__msg"><span class="ev">booking.push</span> <b style="color:var(--cm-bad)">Failed</b> — 401 invalid credentials · circuit opened <span class="meta">· Sea Breeze</span></span>
+                <span class="bbc-cm-log__chan"><span class="swatch" style="background:var(--src-clickboat)"></span> Click&amp;Boat <span class="bbc-cm-log__dur">· 220ms</span></span>
+                <div class="bbc-cm-log__detail"><pre class="bbc-cm-pre">POST /partner/availability  →  401 Unauthorized
+{ "error": "invalid_token", "message": "API key expired" }
+circuit=OPEN until 10:08 UTC  · 11 consecutive failures</pre></div>
+              </div>
+
+              <div class="bbc-cm-log__row bbc-cm-log__row--success" onclick="this.classList.toggle('is-open')">
+                <span class="bbc-cm-log__time">09:30:00 UTC</span>
+                <span class="bbc-cm-log__rail"><span class="d"></span></span>
+                <span class="bbc-cm-log__msg"><span class="ev">scheduler.tick</span> Scheduled sync ran for 12 boats · 4 channels · 0 errors</span>
+                <span class="bbc-cm-log__chan"><span class="swatch" style="background:var(--cm-muted)"></span> System <span class="bbc-cm-log__dur">· 4.8s</span></span>
+                <div class="bbc-cm-log__detail"><pre class="bbc-cm-pre">action_scheduler · group=bbc_cm_sync · processed=23 jobs · failed=0
+duration=4.8s  next_tick=09:45 UTC</pre></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ===================== SCREEN: SETTINGS ===================== -->
+        <section class="bbc-cm-screen" id="screen-settings">
+
+          <div class="bbc-cm-set-group">
+            <div class="bbc-cm-card">
+              <div class="bbc-cm-set-group__intro"><h3>Sync defaults</h3><p>Applied to new channel connections unless overridden per boat.</p></div>
+              <div class="bbc-cm-set-row">
+                <div><div class="bbc-cm-set-row__label">Default sync frequency</div><div class="bbc-cm-set-row__help">How often scheduled jobs pull and push availability.</div></div>
+                <div class="bbc-cm-set-row__control"><select class="bbc-cm-field" style="padding:8px 12px;border:1px solid var(--cm-line);border-radius:8px;background:var(--cm-surface);color:var(--cm-ink)"><option>Every 15 minutes</option><option selected>Every 30 minutes</option><option>Every hour</option><option>Every 6 hours</option></select></div>
+              </div>
+              <div class="bbc-cm-set-row">
+                <div><div class="bbc-cm-set-row__label">Timezone handling</div><div class="bbc-cm-set-row__help">How floating-time events without a timezone are interpreted.</div></div>
+                <div class="bbc-cm-set-row__control">
+                  <div class="bbc-cm-segmented"><button class="is-on">Boat local</button><button>Site default</button><button>UTC</button></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="bbc-cm-set-group">
+            <div class="bbc-cm-card">
+              <div class="bbc-cm-set-group__intro"><h3>Reliability</h3><p>Automatic recovery behaviour for flaky channels.</p></div>
+              <div class="bbc-cm-set-row">
+                <div><div class="bbc-cm-set-row__label">Automatic retries</div><div class="bbc-cm-set-row__help">Retry failed jobs with exponential backoff before alerting.</div></div>
+                <div class="bbc-cm-set-row__control"><span class="bbc-cm-toggle"><input type="checkbox" checked><span class="bbc-cm-toggle__track"></span></span></div>
+              </div>
+              <div class="bbc-cm-set-row">
+                <div><div class="bbc-cm-set-row__label">Max retry attempts</div><div class="bbc-cm-set-row__help">Circuit opens after this many consecutive failures.</div></div>
+                <div class="bbc-cm-set-row__control"><div class="bbc-cm-segmented"><button>3</button><button class="is-on">5</button><button>8</button></div></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="bbc-cm-set-group">
+            <div class="bbc-cm-card">
+              <div class="bbc-cm-set-group__intro"><h3>Feeds &amp; privacy</h3><p>Controls for the ICS feeds you publish to others.</p></div>
+              <div class="bbc-cm-set-row">
+                <div><div class="bbc-cm-set-row__label">Export feed privacy</div><div class="bbc-cm-set-row__help">Strip guest names &amp; notes from exported calendars.</div></div>
+                <div class="bbc-cm-set-row__control"><span class="bbc-cm-toggle"><input type="checkbox" checked><span class="bbc-cm-toggle__track"></span></span></div>
+              </div>
+              <div class="bbc-cm-set-row">
+                <div><div class="bbc-cm-set-row__label">Auto-rotate feed tokens</div><div class="bbc-cm-set-row__help">Regenerate export tokens every 90 days automatically.</div></div>
+                <div class="bbc-cm-set-row__control"><span class="bbc-cm-toggle"><input type="checkbox"><span class="bbc-cm-toggle__track"></span></span></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="bbc-cm-set-group">
+            <div class="bbc-cm-card">
+              <div class="bbc-cm-set-group__intro"><h3>Conflict handling</h3><p>What the engine does when two sources disagree.</p></div>
+              <div class="bbc-cm-set-row">
+                <div><div class="bbc-cm-set-row__label">When sources overlap</div><div class="bbc-cm-set-row__help">Default resolution strategy for double bookings.</div></div>
+                <div class="bbc-cm-set-row__control"><div class="bbc-cm-segmented"><button class="is-on">Block both &amp; alert</button><button>External wins</button><button>Direct wins</button></div></div>
+              </div>
+              <div class="bbc-cm-set-row">
+                <div><div class="bbc-cm-set-row__label">Auto-merge duplicates</div><div class="bbc-cm-set-row__help">Silently merge the same reservation seen on two sources.</div></div>
+                <div class="bbc-cm-set-row__control"><span class="bbc-cm-toggle"><input type="checkbox" checked><span class="bbc-cm-toggle__track"></span></span></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="bbc-cm-set-group">
+            <div class="bbc-cm-card">
+              <div class="bbc-cm-set-group__intro"><h3>Notifications</h3><p>Where operational alerts are delivered.</p></div>
+              <div class="bbc-cm-set-row">
+                <div><div class="bbc-cm-set-row__label">Email on conflict</div><div class="bbc-cm-set-row__help">Notify managers when a double booking is detected.</div></div>
+                <div class="bbc-cm-set-row__control"><span class="bbc-cm-toggle"><input type="checkbox" checked><span class="bbc-cm-toggle__track"></span></span></div>
+              </div>
+              <div class="bbc-cm-set-row">
+                <div><div class="bbc-cm-set-row__label">Email on circuit open</div><div class="bbc-cm-set-row__help">Notify when a channel is suspended after repeated failures.</div></div>
+                <div class="bbc-cm-set-row__control"><span class="bbc-cm-toggle"><input type="checkbox" checked><span class="bbc-cm-toggle__track"></span></span></div>
+              </div>
+              <div class="bbc-cm-set-row">
+                <div><div class="bbc-cm-set-row__label">Daily digest</div><div class="bbc-cm-set-row__help">One summary email of sync activity each morning.</div></div>
+                <div class="bbc-cm-set-row__control"><span class="bbc-cm-toggle"><input type="checkbox"><span class="bbc-cm-toggle__track"></span></span></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Future-ready expansion zone -->
+          <div class="bbc-cm-future">
+            <span class="bbc-cm-future__tag">Roadmap-ready</span>
+            <p class="bbc-cm-muted" style="font-size:12px;margin:8px 0 0">The settings model and tab bar are built to absorb these without a redesign:</p>
+            <div class="bbc-cm-future__grid">
+              <div class="bbc-cm-future__item"><b>Direct API integrations</b>OAuth connect replaces ICS for each channel.</div>
+              <div class="bbc-cm-future__item"><b>Pricing sync</b>Rate &amp; min-stay push alongside availability.</div>
+              <div class="bbc-cm-future__item"><b>Webhooks</b>Real-time inbound events, no polling.</div>
+              <div class="bbc-cm-future__item"><b>Fleet analytics</b>Occupancy &amp; channel mix dashboards.</div>
+            </div>
+          </div>
+
+          <div class="bbc-cm-flex" style="margin-top:20px">
+            <button class="bbc-cm-btn bbc-cm-btn--gold" onclick="toast('Synchronization settings saved')">Save changes</button>
+            <button class="bbc-cm-btn bbc-cm-btn--ghost">Reset to defaults</button>
+          </div>
+        </section>
+
+      </div><!-- /.bbc-cm-page -->
+    </div><!-- /.bbc-cm-app -->
+  </div><!-- /.proto-main -->
+</div><!-- /.proto-frame -->
+
+<!-- Toast container -->
+<div class="bbc-cm-toasts" id="toasts"></div>
+
+<!-- Test-sync modal -->
+<div class="bbc-cm-modal-overlay" id="testModal">
+  <div class="bbc-cm-modal">
+    <div class="bbc-cm-modal__head">
+      <span class="ic" id="testModalIcon">GB</span>
+      <div>
+        <div class="bbc-cm-modal__title" id="testModalTitle">Test sync · GetMyBoat</div>
+        <div class="bbc-cm-modal__sub">Running a dry-run handshake — no changes are written.</div>
+      </div>
+    </div>
+    <div class="bbc-cm-modal__body" id="testSteps">
+      <div class="bbc-cm-teststep" data-step="0"><span class="badge badge--wait">1</span> Resolving credentials &amp; token</div>
+      <div class="bbc-cm-teststep" data-step="1"><span class="badge badge--wait">2</span> Reaching channel endpoint</div>
+      <div class="bbc-cm-teststep" data-step="2"><span class="badge badge--wait">3</span> Fetching a sample of remote events</div>
+      <div class="bbc-cm-teststep" data-step="3"><span class="badge badge--wait">4</span> Validating mapping &amp; timezone</div>
+    </div>
+    <div class="bbc-cm-modal__foot">
+      <button class="bbc-cm-btn bbc-cm-btn--ghost" onclick="closeTest()">Close</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ---------- theme ---------- */
+function toggleTheme(){
+  const r = document.documentElement;
+  const dark = r.getAttribute('data-theme') === 'dark';
+  r.setAttribute('data-theme', dark ? 'light' : 'dark');
+  document.getElementById('themeLabel').textContent = dark ? 'Dark mode' : 'Light mode';
+}
+
+/* ---------- tab / screen switching ---------- */
+function showScreen(name){
+  document.querySelectorAll('.bbc-cm-screen').forEach(s => s.classList.toggle('is-active', s.id === 'screen-'+name));
+  document.querySelectorAll('.bbc-cm-page__tab').forEach(t => t.classList.toggle('is-active', t.dataset.screen === name));
+  window.scrollTo({top:0, behavior:'smooth'});
+}
+document.querySelectorAll('[data-screen]').forEach(el => {
+  if (el.classList.contains('bbc-cm-page__tab') || el.tagName === 'BUTTON')
+    el.addEventListener('click', e => { const s = el.dataset.screen; if(s) showScreen(s); });
+});
+
+/* ---------- toasts ---------- */
+function toast(msg, type){
+  const wrap = document.getElementById('toasts');
+  const t = document.createElement('div');
+  t.className = 'bbc-cm-toast' + (type ? ' bbc-cm-toast--'+type : '');
+  const ic = type === 'error' ? '!' : type === 'warn' ? '!' : '✓';
+  t.innerHTML = '<span class="bbc-cm-toast__ic">'+ic+'</span><span>'+msg+'</span>';
+  wrap.appendChild(t);
+  setTimeout(()=>{ t.style.transition='opacity .3s, transform .3s'; t.style.opacity='0'; t.style.transform='translateY(10px)'; setTimeout(()=>t.remove(),300); }, 3200);
+}
+
+/* ---------- Sync All (progress + card spinners + toast) ---------- */
+let syncing = false;
+function runSyncAll(){
+  if (syncing) return; syncing = true;
+  const btn = document.getElementById('syncAllBtn');
+  const prog = document.getElementById('syncProgress');
+  const bar = document.getElementById('syncProgressBar');
+  btn.disabled = true; btn.innerHTML = '<span class="bbc-cm-spinner"></span> Syncing…';
+  prog.classList.add('is-on'); bar.style.width = '0';
+  // put eligible cards into syncing state
+  const cards = document.querySelectorAll('#connGrid .bbc-cm-conn--connected, #connGrid .bbc-cm-conn--warning');
+  cards.forEach(c => c.dataset._prev = c.className);
+  let p = 0;
+  const iv = setInterval(()=>{
+    p += Math.random()*18 + 7; if (p>100) p=100;
+    bar.style.width = p + '%';
+    if (p >= 100){
+      clearInterval(iv);
+      cards.forEach(c => { c.className = 'bbc-cm-conn bbc-cm-conn--connected'; c.querySelector('.bbc-cm-conn__spin') && (c.querySelector('.bbc-cm-conn__spin').style.display='none'); });
+      setTimeout(()=>{
+        prog.classList.remove('is-on'); bar.style.width='0';
+        btn.disabled=false; btn.innerHTML='⟳ Sync all';
+        document.getElementById('lastSync').textContent='just now';
+        syncing=false;
+        toast('Fleet sync complete · 12 boats, 4 channels, 0 errors');
+      }, 500);
+    }
+  }, 360);
+  cards.forEach(c => { if(!c.classList.contains('bbc-cm-conn--syncing')){ c.classList.add('bbc-cm-conn--syncing'); const sp=c.querySelector('.bbc-cm-conn__spin'); if(sp) sp.style.display='inline-flex'; }});
+}
+
+/* ---------- copy ICS ---------- */
+function copyIcs(btn){
+  const txt = document.getElementById('icsUrl').textContent;
+  navigator.clipboard && navigator.clipboard.writeText(txt);
+  const old = btn.textContent; btn.textContent = 'Copied ✓';
+  toast('Export ICS URL copied to clipboard');
+  setTimeout(()=>btn.textContent=old, 1600);
+}
+
+/* ---------- feed test inline feedback ---------- */
+function testFeed(btn){
+  const res = document.getElementById('feedTestResult');
+  res.className = 'bbc-cm-status bbc-cm-status--syncing'; res.innerHTML = '<span class="bbc-cm-status__dot"></span> Testing feed…';
+  btn.disabled = true;
+  setTimeout(()=>{
+    res.className = 'bbc-cm-status bbc-cm-status--good'; res.innerHTML = '<span class="bbc-cm-status__dot"></span> Reachable · 7 events · valid iCal';
+    btn.disabled = false;
+  }, 1500);
+}
+
+/* ---------- test sync modal (stepper) ---------- */
+let testTimer;
+function openTest(name, iconCls){
+  const m = document.getElementById('testModal');
+  document.getElementById('testModalTitle').textContent = 'Test sync · ' + name;
+  const ic = document.getElementById('testModalIcon'); ic.className = 'ic ' + iconCls; ic.textContent = name.slice(0,2).toUpperCase();
+  const steps = [...document.querySelectorAll('#testSteps .bbc-cm-teststep')];
+  steps.forEach((s,i)=>{ const b=s.querySelector('.badge'); b.className='badge badge--wait'; b.textContent=(i+1); });
+  m.classList.add('is-open');
+  let i = 0;
+  const run = ()=>{
+    if (i>0){ const b=steps[i-1].querySelector('.badge'); b.className='badge badge--ok'; b.textContent='✓'; }
+    if (i<steps.length){ const b=steps[i].querySelector('.badge'); b.className='badge badge--run'; b.innerHTML='<span class="bbc-cm-spinner"></span>'; i++; testTimer=setTimeout(run, 750); }
+    else { toast(name + ' connection healthy · handshake OK'); }
+  };
+  run();
+}
+function closeTest(){ clearTimeout(testTimer); document.getElementById('testModal').classList.remove('is-open'); }
+document.getElementById('testModal').addEventListener('click', e=>{ if(e.target.id==='testModal') closeTest(); });
+
+/* ---------- calendar source filtering ---------- */
+document.getElementById('calFilters').addEventListener('click', e=>{
+  const chip = e.target.closest('.bbc-cm-chip'); if(!chip) return;
+  chip.classList.toggle('is-on'); chip.classList.toggle('is-off');
+  const src = chip.dataset.src; const on = chip.classList.contains('is-on');
+  document.querySelectorAll('.bbc-cm-evt[data-src="'+src+'"]').forEach(ev => ev.style.display = on ? '' : 'none');
+});
+</script>
+</body>
+</html>

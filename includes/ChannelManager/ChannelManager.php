@@ -58,6 +58,10 @@ class ChannelManager {
 		// Booking lifecycle bridges.
 		Hooks::register();
 
+		// Calendar Synchronization subsystem (ICS import/export, scheduling,
+		// conflict detection, public feed endpoint, sync admin pages).
+		Sync\SyncModule::boot();
+
 		// Admin surfaces.
 		if ( is_admin() ) {
 			Menu::register();
@@ -70,5 +74,11 @@ class ChannelManager {
 	/** Plugin activation hook target. */
 	public static function activate() {
 		Activator::activate();
+		Sync\SyncModule::activate();
+	}
+
+	/** Plugin deactivation hook target — clears sync cron events. */
+	public static function deactivate() {
+		Sync\SyncModule::deactivate();
 	}
 }

@@ -212,5 +212,8 @@ register_deactivation_hook(__FILE__, function () {
 	if (class_exists('\BoatBookingCore\Core\Deactivator')) {
 		\BoatBookingCore\Core\Deactivator::deactivate();
 	}
+	if (class_exists('\BoatBookingCore\ChannelManager\ChannelManager')) {
+		\BoatBookingCore\ChannelManager\ChannelManager::deactivate();
+	}
 });
 
