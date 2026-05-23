@@ -89,6 +89,37 @@ class Plugin
 			}
 		}
 
+		// Register Packages CPT (always, so posts are accessible on frontend too)
+		if (class_exists('\BoatBookingCore\Models\PackageCPT')) {
+			try {
+				new \BoatBookingCore\Models\PackageCPT();
+			} catch (Exception $e) {
+				// CPT may already be registered
+			}
+		}
+
+		// Global Add-ons admin page (admin only, feature-gated)
+		if (is_admin() && class_exists('\BoatBookingCore\Core\FeatureGate') && class_exists('\BoatBookingCore\Admin\GlobalAddonsAdmin')) {
+			if (\BoatBookingCore\Core\FeatureGate::is_enabled(\BoatBookingCore\Core\FeatureGate::GLOBAL_ADDONS)) {
+				try {
+					new \BoatBookingCore\Admin\GlobalAddonsAdmin();
+				} catch (Exception $e) {
+					// Continue without global addons admin
+				}
+			}
+		}
+
+		// Package meta boxes (admin only, feature-gated)
+		if (is_admin() && class_exists('\BoatBookingCore\Core\FeatureGate') && class_exists('\BoatBookingCore\Admin\PackageMetaBoxes')) {
+			if (\BoatBookingCore\Core\FeatureGate::is_enabled(\BoatBookingCore\Core\FeatureGate::PACKAGES)) {
+				try {
+					new \BoatBookingCore\Admin\PackageMetaBoxes();
+				} catch (Exception $e) {
+					// Continue without package meta boxes
+				}
+			}
+		}
+
 	}
 
 	private function define_admin_hooks()
@@ -101,6 +132,17 @@ class Plugin
 
 	public function init_elementor()
 	{
+		// Suppress Elementor v2 editor script dependency notice.
+		// Elementor 3.26+ registers "elementor-v2-editor-components" before its own
+		// sub-modules are registered, triggering a false _doing_it_wrong() warning.
+		// This filter silences only that specific notice; all other WP notices remain.
+		add_filter( 'doing_it_wrong_trigger_error', function ( $trigger, $function, $message ) {
+			if ( $function === 'WP_Scripts::add' && strpos( $message, 'elementor-v2-editor' ) !== false ) {
+				return false;
+			}
+			return $trigger;
+		}, 10, 3 );
+
 		// Initialize Elementor - hook to plugins_loaded to be safe
 		add_action('plugins_loaded', function () {
 			if (defined('ELEMENTOR_VERSION')) {
@@ -121,6 +163,53 @@ class Plugin
 	{
 		// Register shortcodes
 		add_shortcode('bbc_booking_form', array($this, 'render_booking_form_shortcode'));
+		add_shortcode('bbc_addon_upsell', array($this, 'render_addon_upsell_shortcode'));
+		add_shortcode('bbc_packages', array($this, 'render_packages_shortcode'));
+	}
+
+	public function render_packages_shortcode($atts)
+	{
+		try {
+			$atts = shortcode_atts(array(
+				'label'    => '',
+				'per_page' => -1,
+			), $atts, 'bbc_packages');
+
+			$query_args = array(
+				'post_type'      => 'bbc_package',
+				'post_status'    => 'publish',
+				'posts_per_page' => intval($atts['per_page']),
+				'orderby'        => 'date',
+				'order'          => 'DESC',
+			);
+
+			if (!empty($atts['label'])) {
+				$query_args['meta_query'] = array(
+					array(
+						'key'     => '_bbc_pkg_label',
+						'value'   => sanitize_text_field($atts['label']),
+						'compare' => '=',
+					),
+				);
+			}
+
+			$query    = new \WP_Query($query_args);
+			$packages = $query->posts;
+
+			$template_path = BOAT_BOOKING_CORE_PATH . 'templates/packages-grid.php';
+			if (!file_exists($template_path)) {
+				return '<p class="bbc-error">Packages template not found.</p>';
+			}
+
+			ob_start();
+			include $template_path;
+			return ob_get_clean();
+
+		} catch (\Exception $e) {
+			return '';
+		} catch (\Error $e) {
+			return '';
+		}
 	}
 
 	public function render_booking_form_shortcode($atts)
@@ -172,6 +261,47 @@ class Plugin
 			return '';
 		} catch (Error $e) {
 			// Handle PHP 7+ Error class
+			return '';
+		}
+	}
+
+	public function render_addon_upsell_shortcode( $atts )
+	{
+		try {
+			$booking_id = isset( $_GET['booking_id'] ) ? intval( $_GET['booking_id'] ) : 0;
+
+			if ( ! $booking_id ) {
+				return '<p class="bbc-upsell-notice">' . esc_html__( 'No booking found.', 'boat-booking-core' ) . '</p>';
+			}
+
+			global $wpdb;
+			$booking = $wpdb->get_row( $wpdb->prepare(
+				"SELECT * FROM {$wpdb->prefix}bbc_bookings WHERE id = %d",
+				$booking_id
+			) );
+
+			if ( ! $booking ) {
+				return '<p class="bbc-upsell-notice">' . esc_html__( 'Booking not found.', 'boat-booking-core' ) . '</p>';
+			}
+
+			$boat_id = intval( $booking->boat_id );
+			$addons  = get_post_meta( $boat_id, '_bbc_addons', true );
+			if ( ! is_array( $addons ) ) {
+				$addons = array();
+			}
+
+			$template_path = BOAT_BOOKING_CORE_PATH . 'templates/addon-upsell.php';
+			if ( ! file_exists( $template_path ) ) {
+				return '<p class="bbc-error">Upsell template not found.</p>';
+			}
+
+			ob_start();
+			include $template_path;
+			return ob_get_clean();
+
+		} catch ( \Exception $e ) {
+			return '';
+		} catch ( \Error $e ) {
 			return '';
 		}
 	}

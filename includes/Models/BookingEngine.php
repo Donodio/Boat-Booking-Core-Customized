@@ -59,7 +59,84 @@ class BookingEngine {
 			return false;
 		}
 
-		return true;
+		/**
+		 * Allow add-ons (Channel Manager) to veto availability.
+		 * Filter receives the running result so a previous "false" wins.
+		 *
+		 * @param bool   $available
+		 * @param int    $boat_id
+		 * @param string $start_date
+		 * @param string $end_date
+		 */
+		return (bool) apply_filters( 'bbc_is_available', true, $boat_id, $start_date, $end_date );
+	}
+
+	/**
+	 * Get all blocked date strings (Y-m-d) for a boat, including manual blocks,
+	 * iCal blocks, and confirmed/pending bookings. Results are cached per boat
+	 * for 1 hour via transients.
+	 *
+	 * @param int $boat_id
+	 * @return array Flat array of 'Y-m-d' strings.
+	 */
+	public static function get_blocked_dates_for_js( $boat_id ) {
+		$cache_key = 'bbc_blocked_dates_' . intval( $boat_id );
+		$cached    = get_transient( $cache_key );
+		if ( false !== $cached ) {
+			return $cached;
+		}
+
+		global $wpdb;
+		$avail_table    = $wpdb->prefix . 'bbc_availability';
+		$bookings_table = $wpdb->prefix . 'bbc_bookings';
+		$today          = current_time( 'Y-m-d' );
+		$future         = gmdate( 'Y-m-d', strtotime( '+13 months' ) );
+
+		$rows = $wpdb->get_results( $wpdb->prepare(
+			"SELECT start_date, end_date FROM $avail_table
+			 WHERE boat_id = %d AND end_date >= %s AND start_date <= %s
+			 UNION ALL
+			 SELECT start_date, end_date FROM $bookings_table
+			 WHERE boat_id = %d AND status IN ('confirmed','pending','pending_payment')
+			   AND end_date >= %s AND start_date <= %s",
+			$boat_id, $today, $future,
+			$boat_id, $today, $future
+		) );
+
+		$dates = array();
+		foreach ( $rows as $row ) {
+			$start = new \DateTime( $row->start_date );
+			$end   = new \DateTime( $row->end_date );
+			$end->modify( '+1 day' );
+			$period = new \DatePeriod( $start, new \DateInterval( 'P1D' ), $end );
+			foreach ( $period as $dt ) {
+				$dates[] = $dt->format( 'Y-m-d' );
+			}
+		}
+
+		$dates = array_values( array_unique( $dates ) );
+
+		/**
+		 * Allow add-ons (Channel Manager) to add externally-blocked dates.
+		 *
+		 * @param string[] $dates    Y-m-d strings.
+		 * @param int      $boat_id
+		 */
+		$dates = (array) apply_filters( 'bbc_blocked_dates', $dates, $boat_id );
+		$dates = array_values( array_unique( $dates ) );
+
+		set_transient( $cache_key, $dates, HOUR_IN_SECONDS );
+		return $dates;
+	}
+
+	/**
+	 * Invalidate the blocked-dates transient for a boat.
+	 * Call this whenever bookings or availability blocks change.
+	 *
+	 * @param int $boat_id
+	 */
+	public static function invalidate_blocked_dates_cache( $boat_id ) {
+		delete_transient( 'bbc_blocked_dates_' . intval( $boat_id ) );
 	}
 
 	/**
@@ -103,13 +180,23 @@ class BookingEngine {
 	public static function get_booked_slots_for_date( $boat_id, $date ) {
 		global $wpdb;
 		$bookings_table = $wpdb->prefix . 'bbc_bookings';
+		$avail_table    = $wpdb->prefix . 'bbc_availability';
 
 		$start_of_day = $date . ' 00:00:00';
-		$end_of_day = $date . ' 23:59:59';
+		$end_of_day   = $date . ' 23:59:59';
 
-		$query = "SELECT start_date, end_date FROM $bookings_table 
-			WHERE boat_id = %d 
+		// Query bookings
+		$query = "SELECT start_date, end_date FROM $bookings_table
+			WHERE boat_id = %d
 			AND status IN ('confirmed', 'pending', 'pending_payment')
+			AND (
+				(start_date >= %s AND start_date <= %s)
+				OR (end_date >= %s AND end_date <= %s)
+				OR (start_date <= %s AND end_date >= %s)
+			)
+			UNION ALL
+			SELECT start_date, end_date FROM $avail_table
+			WHERE boat_id = %d
 			AND (
 				(start_date >= %s AND start_date <= %s)
 				OR (end_date >= %s AND end_date <= %s)
@@ -120,7 +207,11 @@ class BookingEngine {
 			$boat_id,
 			$start_of_day, $end_of_day,
 			$start_of_day, $end_of_day,
-			$start_of_day, $end_of_day
+			$start_of_day, $end_of_day,
+			$boat_id,
+			$start_of_day, $end_of_day,
+			$start_of_day, $end_of_day,
+			$start_of_day, $end_of_day,
 		) );
 
 		$results = $wpdb->get_results( $sql );
@@ -130,9 +221,8 @@ class BookingEngine {
 		if ( ! empty( $results ) ) {
 			foreach ( $results as $booking ) {
 				$booking_start = strtotime( $booking->start_date );
-				$booking_end = strtotime( $booking->end_date );
+				$booking_end   = strtotime( $booking->end_date );
 
-				// Add all hours within the booking range
 				for ( $t = $booking_start; $t < $booking_end; $t = strtotime( '+1 hour', $t ) ) {
 					$hour = date( 'H:00', $t );
 					if ( date( 'Y-m-d', $t ) === $date ) {

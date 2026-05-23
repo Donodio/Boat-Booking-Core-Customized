@@ -48,13 +48,9 @@ class Admin
 				<p>
 					<strong><?php _e('Boat Booking Core:', 'boat-booking-core'); ?></strong>
 					<?php _e('Permalink structure needs to be refreshed.', 'boat-booking-core'); ?>
-					<a href="<?php echo admin_url('options-permalink.php'); ?>" class="button button-small"
+					<a href="<?php echo admin_url('options-permalink.php'); ?>" class="button button-small button-primary"
 						style="margin-left: 10px;">
 						<?php _e('Go to Permalinks', 'boat-booking-core'); ?>
-					</a>
-					<a href="<?php echo plugin_dir_url(dirname(dirname(__FILE__))) . 'flush-rewrites.php'; ?>"
-						class="button button-small button-primary" style="margin-left: 10px;">
-						<?php _e('Fix Automatically', 'boat-booking-core'); ?>
 					</a>
 				</p>
 			</div>
@@ -64,46 +60,133 @@ class Admin
 
 	public function handle_add_booking()
 	{
-		if (!isset($_POST['bbc_booking_nonce']) || !wp_verify_nonce($_POST['bbc_booking_nonce'], 'bbc_add_booking')) {
-			wp_die(__('Security check failed', 'boat-booking-core'));
+		if ( ! isset( $_POST['bbc_booking_nonce'] ) || ! wp_verify_nonce( $_POST['bbc_booking_nonce'], 'bbc_add_booking' ) ) {
+			wp_die( __( 'Security check failed', 'boat-booking-core' ) );
 		}
 
-		if (!current_user_can('manage_options')) {
-			wp_die(__('Permission denied', 'boat-booking-core'));
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( __( 'Permission denied', 'boat-booking-core' ) );
 		}
 
-		$boat_id = isset($_POST['boat_id']) ? intval($_POST['boat_id']) : 0;
-		$start_date = isset($_POST['start_date']) ? sanitize_text_field($_POST['start_date']) : '';
-		$end_date = isset($_POST['end_date']) ? sanitize_text_field($_POST['end_date']) : '';
+		// Parse item_select value: "boat_123" or "package_456"
+		$item_select = isset( $_POST['item_select'] ) ? sanitize_text_field( $_POST['item_select'] ) : '';
+		$start_date  = isset( $_POST['start_date'] )  ? sanitize_text_field( $_POST['start_date'] )  : '';
+		$end_date    = isset( $_POST['end_date'] )    ? sanitize_text_field( $_POST['end_date'] )    : '';
 
-		if (!$boat_id || !$start_date || !$end_date) {
-			wp_redirect(admin_url('admin.php?page=boat-booking-add&error=missing_fields'));
+		if ( ! $item_select || ! $start_date || ! $end_date ) {
+			wp_redirect( admin_url( 'admin.php?page=boat-booking-add&error=' . urlencode( 'Please select a boat or package and provide dates.' ) ) );
 			exit;
 		}
 
+		// Determine item type and ID from the encoded value
+		if ( strpos( $item_select, 'package_' ) === 0 ) {
+			$item_type = 'package';
+			$item_id   = intval( substr( $item_select, strlen( 'package_' ) ) );
+			$boat_id   = 0;
+		} else {
+			$item_type = 'boat';
+			$item_id   = 0;
+			$boat_id   = intval( substr( $item_select, strlen( 'boat_' ) ) );
+		}
+
+		if ( ! $boat_id && ! $item_id ) {
+			wp_redirect( admin_url( 'admin.php?page=boat-booking-add&error=' . urlencode( 'Invalid selection.' ) ) );
+			exit;
+		}
+
+		$guest_name  = sanitize_text_field( isset( $_POST['guest_name'] )  ? $_POST['guest_name']  : '' );
+		$guest_email = sanitize_email( isset( $_POST['guest_email'] )       ? $_POST['guest_email'] : '' );
+		$guest_phone = sanitize_text_field( isset( $_POST['guest_phone'] )  ? $_POST['guest_phone'] : '' );
+		$total_price = floatval( isset( $_POST['total_price'] )             ? $_POST['total_price'] : 0 );
+		$status      = sanitize_text_field( isset( $_POST['status'] )       ? $_POST['status']      : 'confirmed' );
+		$notes       = sanitize_textarea_field( isset( $_POST['notes'] )    ? $_POST['notes']       : '' );
+
+		// Check availability before creating the booking
+		if ( $item_type === 'boat' ) {
+			if ( ! \BoatBookingCore\Models\BookingEngine::is_available( $boat_id, $start_date, $end_date ) ) {
+				wp_redirect( admin_url( 'admin.php?page=boat-booking-add&error=' . urlencode( 'This boat is not available for the selected dates.' ) ) );
+				exit;
+			}
+		} else {
+			// Package: verify every included boat is free
+			$pkg_boats_check = get_post_meta( $item_id, '_bbc_pkg_boats', true );
+			if ( is_array( $pkg_boats_check ) ) {
+				foreach ( $pkg_boats_check as $chk_id ) {
+					$chk_id = intval( $chk_id );
+					if ( $chk_id && ! \BoatBookingCore\Models\BookingEngine::is_available( $chk_id, $start_date, $end_date ) ) {
+						wp_redirect( admin_url( 'admin.php?page=boat-booking-add&error=' . urlencode( 'One or more boats in this package are not available for the selected dates.' ) ) );
+						exit;
+					}
+				}
+			}
+		}
+
 		$data = array(
-			'boat_id' => $boat_id,
-			'guest_name' => sanitize_text_field($_POST['guest_name']),
-			'guest_email' => sanitize_email($_POST['guest_email']),
-			'guest_phone' => isset($_POST['guest_phone']) ? sanitize_text_field($_POST['guest_phone']) : '',
-			'start_date' => $start_date,
-			'end_date' => $end_date,
-			'total_price' => floatval($_POST['total_price']),
-			'status' => sanitize_text_field($_POST['status']),
-			'payment_status' => 'pending',
-			'notes' => isset($_POST['notes']) ? sanitize_textarea_field($_POST['notes']) : '',
+			'boat_id'        => $boat_id,
+			'item_type'      => $item_type,
+			'item_id'        => $item_id,
+			'guest_name'     => $guest_name,
+			'guest_email'    => $guest_email,
+			'guest_phone'    => $guest_phone,
+			'start_date'     => $start_date,
+			'end_date'       => $end_date,
+			'total_price'    => $total_price,
+			'status'         => $status,
+			'payment_status' => 'unpaid',
+			'notes'          => $notes,
 		);
 
-		$booking_id = \BoatBookingCore\Models\BookingEngine::create_booking($data);
-
-		if (is_wp_error($booking_id)) {
-			wp_redirect(admin_url('admin.php?page=boat-booking-add&error=' . $booking_id->get_error_code()));
-		} else {
-			// Send email notification
-			do_action('bbc_booking_created', $booking_id, $data);
-
-			wp_redirect(admin_url('admin.php?page=boat-booking-list&success=booking_created&id=' . $booking_id));
+		if ( is_user_logged_in() ) {
+			$data['user_id'] = get_current_user_id();
 		}
+
+		$booking_id = \BoatBookingCore\Models\BookingEngine::create_booking( $data );
+
+		if ( is_wp_error( $booking_id ) ) {
+			wp_redirect( admin_url( 'admin.php?page=boat-booking-add&error=' . urlencode( $booking_id->get_error_message() ) ) );
+			exit;
+		}
+
+		// Generate and store booking reference
+		$ref_seed  = $item_type . $item_id . $boat_id . $start_date . time();
+		$reference = ( $item_type === 'package' ? 'PKG-' : 'BBK-' ) . strtoupper( substr( md5( $ref_seed ), 0, 8 ) );
+
+		global $wpdb;
+		$wpdb->update(
+			$wpdb->prefix . 'bbc_bookings',
+			array( 'booking_reference' => $reference ),
+			array( 'id' => $booking_id ),
+			array( '%s' ),
+			array( '%d' )
+		);
+		update_post_meta( $booking_id, '_bbc_booking_reference', $reference );
+
+		// If package: block each included boat's calendar so they cannot be double-booked
+		if ( $item_type === 'package' ) {
+			$pkg_boats = get_post_meta( $item_id, '_bbc_pkg_boats', true );
+			if ( is_array( $pkg_boats ) && ! empty( $pkg_boats ) ) {
+				$avail_table = $wpdb->prefix . 'bbc_availability';
+				foreach ( $pkg_boats as $pkg_boat_id ) {
+					$pkg_boat_id = intval( $pkg_boat_id );
+					if ( ! $pkg_boat_id ) continue;
+					$wpdb->insert( $avail_table, array(
+						'boat_id'    => $pkg_boat_id,
+						'start_date' => $start_date,
+						'end_date'   => $end_date,
+						'type'       => 'package',
+						'booking_id' => $booking_id,
+						'reason'     => 'Package Booking #' . $reference,
+					), array( '%d', '%s', '%s', '%s', '%d', '%s' ) );
+					\BoatBookingCore\Models\BookingEngine::invalidate_blocked_dates_cache( $pkg_boat_id );
+				}
+			}
+		}
+
+		// Send email notification
+		$data['reference'] = $reference;
+		do_action( 'bbc_booking_created', $booking_id, $data );
+
+		wp_redirect( admin_url( 'admin.php?page=boat-booking-list&success=booking_created&id=' . $booking_id ) );
 		exit;
 	}
 
@@ -147,6 +230,7 @@ class Admin
 			'boat-booking-settings',
 			array($this, 'render_settings')
 		);
+
 	}
 
 	public function enqueue_admin_assets($hook)
@@ -264,27 +348,64 @@ class Admin
 
 		// Tabs
 		echo '<h2 class="nav-tab-wrapper">';
+		echo '<a href="' . admin_url('admin.php?page=boat-booking-settings&tab=general') . '" class="nav-tab ' . ($active_tab === 'general' ? 'nav-tab-active' : '') . '">' . __('General', 'boat-booking-core') . '</a>';
 		echo '<a href="' . admin_url('admin.php?page=boat-booking-settings&tab=pages') . '" class="nav-tab ' . ($active_tab === 'pages' ? 'nav-tab-active' : '') . '">' . __('Pages', 'boat-booking-core') . '</a>';
 		echo '<a href="' . admin_url('admin.php?page=boat-booking-settings&tab=styling') . '" class="nav-tab ' . ($active_tab === 'styling' ? 'nav-tab-active' : '') . '">' . __('Styling', 'boat-booking-core') . '</a>';
 		echo '<a href="' . admin_url('admin.php?page=boat-booking-settings&tab=payments') . '" class="nav-tab ' . ($active_tab === 'payments' ? 'nav-tab-active' : '') . '">' . __('Payments', 'boat-booking-core') . '</a>';
 		echo '<a href="' . admin_url('admin.php?page=boat-booking-settings&tab=emails') . '" class="nav-tab ' . ($active_tab === 'emails' ? 'nav-tab-active' : '') . '">' . __('Emails', 'boat-booking-core') . '</a>';
+		echo '<a href="' . admin_url('admin.php?page=boat-booking-settings&tab=boat-detail') . '" class="nav-tab ' . ($active_tab === 'boat-detail' ? 'nav-tab-active' : '') . '">' . __('Boat Details', 'boat-booking-core') . '</a>';
+		echo '<a href="' . admin_url('admin.php?page=boat-booking-settings&tab=search-form') . '" class="nav-tab ' . ($active_tab === 'search-form' ? 'nav-tab-active' : '') . '">' . __('Search Form', 'boat-booking-core') . '</a>';
 		echo '</h2>';
 
-		echo '<form method="post" action="options.php">';
-
 		switch ($active_tab) {
+			case 'general':
+				echo '<form method="post" action="options.php">';
+				settings_fields('bbc_general_settings');
+				do_settings_sections('boat-booking-settings-general');
+				submit_button(__('Save General Settings', 'boat-booking-core'));
+				echo '</form>';
+				?>
+				<script>
+				jQuery(document).ready(function ($) {
+					$(document).on('click', '.bbc-boat-type-add', function () {
+						var idx = $('.bbc-boat-type-row').length;
+						var row = '<tr class="bbc-boat-type-row">' +
+							'<td><input type="text" name="bbc_general_settings[boat_types][' + idx + '][value]" value="" placeholder="e.g. pontoon" class="regular-text"></td>' +
+							'<td><input type="text" name="bbc_general_settings[boat_types][' + idx + '][label]" value="" placeholder="e.g. Pontoon" class="regular-text"></td>' +
+							'<td><button type="button" class="button bbc-boat-type-remove">Remove</button></td>' +
+							'</tr>';
+						$('#bbc-boat-types-body').append(row);
+					});
+					$(document).on('click', '.bbc-boat-type-remove', function () {
+						$(this).closest('tr').remove();
+						$('.bbc-boat-type-row').each(function (i) {
+							$(this).find('input').each(function () {
+								var name = $(this).attr('name');
+								$(this).attr('name', name.replace(/\[\d+\]/, '[' + i + ']'));
+							});
+						});
+					});
+				});
+				</script>
+				<?php
+				break;
+
 			case 'pages':
+				echo '<form method="post" action="options.php">';
 				settings_fields('bbc_page_settings');
 				do_settings_sections('boat-booking-settings-pages');
 				submit_button(__('Save Page Settings', 'boat-booking-core'));
+				echo '</form>';
 				break;
 
 			case 'styling':
 				wp_enqueue_script('wp-color-picker');
 				wp_enqueue_style('wp-color-picker');
+				echo '<form method="post" action="options.php">';
 				settings_fields('bbc_styling_settings');
 				do_settings_sections('boat-booking-settings-styling');
 				submit_button(__('Save Styling Settings', 'boat-booking-core'));
+				echo '</form>';
 				?>
 				<script>
 					jQuery(document).ready(function ($) {
@@ -295,26 +416,127 @@ class Admin
 				break;
 
 			case 'payments':
-				settings_fields('bbc_stripe_settings');
-				do_settings_sections('boat-booking-settings-payments');
+				echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">';
+				echo '<input type="hidden" name="action" value="bbc_save_payment_settings">';
+				wp_nonce_field( 'bbc_save_payment_settings', 'bbc_payment_nonce' );
+				do_settings_sections( 'boat-booking-settings-payments' );
+				submit_button( __( 'Save Payment Settings', 'boat-booking-core' ) );
+				echo '</form>';
+				?>
+				<script>
+				jQuery(document).ready(function ($) {
+					// Stripe: toggle test vs live key rows based on mode
+					function toggleStripeFields() {
+						var mode = $('select[name="bbc_stripe_settings[mode]"]').val();
+						var $testPub = $('input[name="bbc_stripe_settings[test_publishable_key]"]').closest('tr');
+						var $testSec = $('input[name="bbc_stripe_settings[test_secret_key]"]').closest('tr');
+						var $livePub = $('input[name="bbc_stripe_settings[live_publishable_key]"]').closest('tr');
+						var $liveSec = $('input[name="bbc_stripe_settings[live_secret_key]"]').closest('tr');
+						if (mode === 'test') {
+							$testPub.show(); $testSec.show();
+							$livePub.hide(); $liveSec.hide();
+						} else {
+							$testPub.hide(); $testSec.hide();
+							$livePub.show(); $liveSec.show();
+						}
+					}
+					toggleStripeFields();
+					$('select[name="bbc_stripe_settings[mode]"]').on('change', toggleStripeFields);
 
-				echo '<hr>';
-
-				settings_fields('bbc_paypal_settings');
-				// Note: PayPal section is already part of the same page
-				do_settings_sections('boat-booking-settings-payments');
-
-				submit_button(__('Save Payment Settings', 'boat-booking-core'));
+					// PayPal: toggle sub-fields based on enabled + sandbox state
+					function togglePayPalFields() {
+						var enabled = $('input[name="bbc_paypal_settings[enabled]"]').is(':checked');
+						var sandbox = $('input[name="bbc_paypal_settings[sandbox]"]').is(':checked');
+						var $sandboxRow      = $('input[name="bbc_paypal_settings[sandbox]"]').closest('tr');
+						var $sandboxEmailRow = $('input[name="bbc_paypal_settings[sandbox_email]"]').closest('tr');
+						var $liveEmailRow    = $('input[name="bbc_paypal_settings[live_email]"]').closest('tr');
+						if (!enabled) {
+							$sandboxRow.hide(); $sandboxEmailRow.hide(); $liveEmailRow.hide();
+						} else {
+							$sandboxRow.show();
+							if (sandbox) {
+								$sandboxEmailRow.show(); $liveEmailRow.hide();
+							} else {
+								$sandboxEmailRow.hide(); $liveEmailRow.show();
+							}
+						}
+					}
+					togglePayPalFields();
+					$('input[name="bbc_paypal_settings[enabled]"]').on('change', togglePayPalFields);
+					$('input[name="bbc_paypal_settings[sandbox]"]').on('change', togglePayPalFields);
+				});
+				</script>
+				<?php
 				break;
 
 			case 'emails':
+				echo '<form method="post" action="options.php">';
 				settings_fields('bbc_email_settings');
 				do_settings_sections('boat-booking-settings-emails');
 				submit_button(__('Save Email Settings', 'boat-booking-core'));
+				echo '</form>';
+				break;
+
+			case 'boat-detail':
+				wp_enqueue_script( 'jquery-ui-sortable' );
+				echo '<form method="post" action="options.php">';
+				settings_fields('bbc_boat_detail_settings');
+				do_settings_sections('boat-booking-settings-boat-detail');
+				submit_button(__('Save Layout Settings', 'boat-booking-core'));
+				echo '</form>';
+				break;
+
+			case 'search-form':
+				echo '<form method="post" action="options.php">';
+				settings_fields('bbc_search_form_settings');
+				do_settings_sections('boat-booking-settings-search-form');
+				submit_button(__('Save Search Form Settings', 'boat-booking-core'));
+				echo '</form>';
+				?>
+				<script>
+				(function($){
+					$(function(){
+						var $tbody = $('#bbc-search-fields-repeater .bbc-fields-rows');
+						var tpl    = $('#bbc-search-field-row-tpl').html();
+
+						function reindex(){
+							$tbody.find('tr.bbc-field-row-admin').each(function(idx){
+								var $row = $(this);
+								$row.attr('data-index', idx);
+								$row.find('input, select').each(function(){
+									var name = $(this).attr('name');
+									if (!name) return;
+									$(this).attr('name', name.replace(/\[fields\]\[[^\]]+\]/, '[fields][' + idx + ']'));
+								});
+							});
+						}
+
+						$('#bbc-add-search-field').on('click', function(){
+							var idx = $tbody.find('tr.bbc-field-row-admin').length;
+							var html = tpl.replace(/__INDEX__/g, idx);
+							$tbody.append(html);
+						});
+
+						$tbody.on('click', '.bbc-remove-field', function(){
+							$(this).closest('tr.bbc-field-row-admin').remove();
+							reindex();
+						});
+
+						// Simple drag-to-reorder using jQuery UI sortable if available
+						if ($.fn.sortable) {
+							$tbody.sortable({
+								handle: 'td:first-child',
+								axis: 'y',
+								update: reindex,
+							});
+						}
+					});
+				})(jQuery);
+				</script>
+				<?php
 				break;
 		}
 
-		echo '</form>';
 		echo '</div>';
 	}
 }

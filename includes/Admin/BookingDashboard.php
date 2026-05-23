@@ -88,6 +88,12 @@ class BookingDashboard {
 			echo '</div>';
 			return;
 		}
+
+		// Show booking detail view if requested
+		if ( isset( $_GET['action'] ) && $_GET['action'] === 'view' && ! empty( $_GET['booking_id'] ) ) {
+			$this->render_booking_detail( intval( $_GET['booking_id'] ) );
+			return;
+		}
 		
 		// Get filter values
 		$status_filter = isset( $_GET['status'] ) ? sanitize_text_field( $_GET['status'] ) : '';
@@ -229,13 +235,15 @@ class BookingDashboard {
 			</form>
 			
 			<!-- Bookings Table -->
-			<table class="wp-list-table widefat fixed striped bbc-bookings-table">
+			<table class="wp-list-table widefat striped bbc-bookings-table">
 				<thead>
 					<tr>
-						<th class="column-id"><?php _e( 'ID', 'boat-booking-core' ); ?></th>
-						<th class="column-boat"><?php _e( 'Boat', 'boat-booking-core' ); ?></th>
+						<th class="column-id" style="width:50px;"><?php _e( 'ID', 'boat-booking-core' ); ?></th>
+						<th class="column-ref" style="width:130px;"><?php _e( 'Reference', 'boat-booking-core' ); ?></th>
+						<th class="column-type" style="width:70px;"><?php _e( 'Type', 'boat-booking-core' ); ?></th>
+						<th class="column-boat" style="width:160px;"><?php _e( 'Boat / Package', 'boat-booking-core' ); ?></th>
 						<th class="column-guest"><?php _e( 'Guest', 'boat-booking-core' ); ?></th>
-						<th class="column-dates"><?php _e( 'Dates', 'boat-booking-core' ); ?></th>
+						<th class="column-dates" style="width:160px;"><?php _e( 'Dates', 'boat-booking-core' ); ?></th>
 						<th class="column-price"><?php _e( 'Price', 'boat-booking-core' ); ?></th>
 						<th class="column-status"><?php _e( 'Status', 'boat-booking-core' ); ?></th>
 						<th class="column-actions"><?php _e( 'Actions', 'boat-booking-core' ); ?></th>
@@ -249,6 +257,8 @@ class BookingDashboard {
 						?>
 							<tr data-booking-id="<?php echo $booking->id; ?>">
 								<td class="column-id">#<?php echo $booking->id; ?></td>
+								<td class="column-ref"><code><?php echo esc_html( $booking->booking_reference ?: '—' ); ?></code></td>
+								<td class="column-type"><?php echo $booking->item_type === 'package' ? esc_html__( 'Package', 'boat-booking-core' ) : esc_html__( 'Boat', 'boat-booking-core' ); ?></td>
 								<td class="column-boat">
 									<?php if ( $boat ) : ?>
 										<strong><a href="<?php echo get_edit_post_link( $boat->ID ); ?>" target="_blank"><?php echo esc_html( $boat->post_title ); ?></a></strong>
@@ -327,26 +337,50 @@ class BookingDashboard {
 
 	public function render_add_booking() {
 		$boats = get_posts( array(
-			'post_type' => 'boat',
+			'post_type'      => 'boat',
 			'posts_per_page' => -1,
-		));
+			'orderby'        => 'title',
+			'order'          => 'ASC',
+		) );
+		$packages = get_posts( array(
+			'post_type'      => 'bbc_package',
+			'posts_per_page' => -1,
+			'orderby'        => 'title',
+			'order'          => 'ASC',
+		) );
 		?>
 		<div class="wrap">
 			<h1><?php _e( 'Add New Booking', 'boat-booking-core' ); ?></h1>
-			
+
+			<?php if ( isset( $_GET['error'] ) ) : ?>
+			<div class="notice notice-error"><p><?php echo esc_html( urldecode( $_GET['error'] ) ); ?></p></div>
+			<?php endif; ?>
+
 			<form method="post" class="bbc-add-booking-form" action="<?php echo admin_url( 'admin-post.php' ); ?>">
 				<?php wp_nonce_field( 'bbc_add_booking', 'bbc_booking_nonce' ); ?>
 				<input type="hidden" name="action" value="bbc_add_booking_admin">
-				
+
 				<table class="form-table">
 					<tr>
-						<th><label for="boat_id"><?php _e( 'Boat', 'boat-booking-core' ); ?></label></th>
+						<th><label for="item_select"><?php _e( 'Boat / Package', 'boat-booking-core' ); ?></label></th>
 						<td>
-							<select name="boat_id" id="boat_id" required>
-								<option value=""><?php _e( 'Select a boat...', 'boat-booking-core' ); ?></option>
-								<?php foreach ( $boats as $boat ) : ?>
-									<option value="<?php echo $boat->ID; ?>"><?php echo esc_html( $boat->post_title ); ?></option>
-								<?php endforeach; ?>
+							<!-- Value encoded as "boat_123" or "package_456" so backend can distinguish type -->
+							<select name="item_select" id="item_select" required>
+								<option value=""><?php _e( 'Select a boat or package...', 'boat-booking-core' ); ?></option>
+								<?php if ( $boats ) : ?>
+								<optgroup label="<?php esc_attr_e( 'Boats', 'boat-booking-core' ); ?>">
+									<?php foreach ( $boats as $boat ) : ?>
+									<option value="boat_<?php echo $boat->ID; ?>"><?php echo esc_html( $boat->post_title ); ?></option>
+									<?php endforeach; ?>
+								</optgroup>
+								<?php endif; ?>
+								<?php if ( $packages ) : ?>
+								<optgroup label="<?php esc_attr_e( 'Packages', 'boat-booking-core' ); ?>">
+									<?php foreach ( $packages as $pkg ) : ?>
+									<option value="package_<?php echo $pkg->ID; ?>"><?php echo esc_html( $pkg->post_title ); ?></option>
+									<?php endforeach; ?>
+								</optgroup>
+								<?php endif; ?>
 							</select>
 						</td>
 					</tr>
@@ -397,6 +431,145 @@ class BookingDashboard {
 					<input type="submit" class="button button-primary" value="<?php _e( 'Create Booking', 'boat-booking-core' ); ?>">
 				</p>
 			</form>
+		</div>
+		<?php
+	}
+
+	public function render_booking_detail( $booking_id ) {
+		global $wpdb;
+		$table   = $wpdb->prefix . 'bbc_bookings';
+		$booking = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM $table WHERE id = %d", $booking_id ) );
+
+		if ( ! $booking ) {
+			echo '<div class="wrap"><div class="notice notice-error"><p>' . esc_html__( 'Booking not found.', 'boat-booking-core' ) . '</p></div></div>';
+			return;
+		}
+
+		$boat        = get_post( $booking->boat_id );
+		$item_label  = $booking->item_type === 'package' ? __( 'Package', 'boat-booking-core' ) : __( 'Boat', 'boat-booking-core' );
+		$item_title  = $boat ? $boat->post_title : __( 'Deleted', 'boat-booking-core' );
+		$addons      = get_post_meta( $booking_id, '_bbc_selected_addons', true );
+		$back_url    = admin_url( 'admin.php?page=boat-booking-list' );
+		?>
+		<div class="wrap">
+			<h1>
+				<?php echo esc_html( $item_label ); ?> <?php _e( 'Booking', 'boat-booking-core' ); ?>
+				<?php if ( $booking->booking_reference ) : ?>
+					&mdash; <code><?php echo esc_html( $booking->booking_reference ); ?></code>
+				<?php endif; ?>
+			</h1>
+			<a href="<?php echo esc_url( $back_url ); ?>" class="page-title-action">&larr; <?php _e( 'Back to All Bookings', 'boat-booking-core' ); ?></a>
+
+			<div style="display:flex;gap:24px;margin-top:24px;flex-wrap:wrap;">
+
+				<div style="flex:2;min-width:300px;">
+					<table class="form-table widefat" style="background:#fff;border-radius:4px;">
+						<tbody>
+							<?php if ( $booking->booking_reference ) : ?>
+							<tr>
+								<th style="width:200px;"><?php _e( 'Confirmation Code', 'boat-booking-core' ); ?></th>
+								<td><strong style="font-size:18px;letter-spacing:3px;font-family:monospace;"><?php echo esc_html( $booking->booking_reference ); ?></strong></td>
+							</tr>
+							<?php endif; ?>
+							<tr>
+								<th><?php _e( 'Booking ID', 'boat-booking-core' ); ?></th>
+								<td>#<?php echo intval( $booking->id ); ?></td>
+							</tr>
+							<tr>
+								<th><?php _e( 'Type', 'boat-booking-core' ); ?></th>
+								<td><?php echo esc_html( $item_label ); ?></td>
+							</tr>
+							<tr>
+								<th><?php echo esc_html( $item_label ); ?></th>
+								<td>
+									<?php if ( $boat ) : ?>
+										<a href="<?php echo get_edit_post_link( $boat->ID ); ?>" target="_blank"><?php echo esc_html( $item_title ); ?></a>
+									<?php else : ?>
+										<?php echo esc_html( $item_title ); ?>
+									<?php endif; ?>
+								</td>
+							</tr>
+							<tr>
+								<th><?php _e( 'Guest Name', 'boat-booking-core' ); ?></th>
+								<td><?php echo esc_html( $booking->guest_name ); ?></td>
+							</tr>
+							<tr>
+								<th><?php _e( 'Guest Email', 'boat-booking-core' ); ?></th>
+								<td><a href="mailto:<?php echo esc_attr( $booking->guest_email ); ?>"><?php echo esc_html( $booking->guest_email ); ?></a></td>
+							</tr>
+							<?php if ( $booking->guest_phone ) : ?>
+							<tr>
+								<th><?php _e( 'Guest Phone', 'boat-booking-core' ); ?></th>
+								<td><?php echo esc_html( $booking->guest_phone ); ?></td>
+							</tr>
+							<?php endif; ?>
+							<tr>
+								<th><?php _e( 'Start Date', 'boat-booking-core' ); ?></th>
+								<td><?php echo date_i18n( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), strtotime( $booking->start_date ) ); ?></td>
+							</tr>
+							<tr>
+								<th><?php _e( 'End Date', 'boat-booking-core' ); ?></th>
+								<td><?php echo date_i18n( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), strtotime( $booking->end_date ) ); ?></td>
+							</tr>
+							<tr>
+								<th><?php _e( 'Total Price', 'boat-booking-core' ); ?></th>
+								<td><strong>$<?php echo number_format( $booking->total_price, 2 ); ?></strong></td>
+							</tr>
+							<tr>
+								<th><?php _e( 'Payment Status', 'boat-booking-core' ); ?></th>
+								<td><?php echo esc_html( ucfirst( $booking->payment_status ) ); ?></td>
+							</tr>
+							<?php if ( $booking->transaction_id ) : ?>
+							<tr>
+								<th><?php _e( 'Transaction ID', 'boat-booking-core' ); ?></th>
+								<td><small><?php echo esc_html( $booking->transaction_id ); ?></small></td>
+							</tr>
+							<?php endif; ?>
+							<?php if ( $booking->notes ) : ?>
+							<tr>
+								<th><?php _e( 'Notes', 'boat-booking-core' ); ?></th>
+								<td><?php echo nl2br( esc_html( $booking->notes ) ); ?></td>
+							</tr>
+							<?php endif; ?>
+							<tr>
+								<th><?php _e( 'Created At', 'boat-booking-core' ); ?></th>
+								<td><?php echo date_i18n( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), strtotime( $booking->created_at ) ); ?></td>
+							</tr>
+						</tbody>
+					</table>
+
+					<?php if ( is_array( $addons ) && ! empty( $addons ) ) : ?>
+					<h3><?php _e( 'Add-ons', 'boat-booking-core' ); ?></h3>
+					<table class="widefat" style="background:#fff;">
+						<thead><tr><th><?php _e( 'Name', 'boat-booking-core' ); ?></th><th><?php _e( 'Category', 'boat-booking-core' ); ?></th><th><?php _e( 'Price', 'boat-booking-core' ); ?></th></tr></thead>
+						<tbody>
+						<?php foreach ( $addons as $addon ) : ?>
+						<tr>
+							<td><?php echo esc_html( $addon['name'] ?? '' ); ?></td>
+							<td><?php echo esc_html( $addon['category'] ?? '' ); ?></td>
+							<td>$<?php echo number_format( floatval( $addon['price'] ?? 0 ), 2 ); ?></td>
+						</tr>
+						<?php endforeach; ?>
+						</tbody>
+					</table>
+					<?php endif; ?>
+				</div>
+
+				<div style="flex:1;min-width:220px;">
+					<div style="background:#fff;padding:20px;border-radius:4px;border:1px solid #ddd;">
+						<h3 style="margin-top:0;"><?php _e( 'Booking Status', 'boat-booking-core' ); ?></h3>
+						<select class="bbc-status-select" data-booking-id="<?php echo intval( $booking->id ); ?>" style="width:100%;margin-bottom:10px;">
+							<option value="pending_approval" <?php selected( $booking->status, 'pending_approval' ); ?>><?php _e( 'Pending Approval', 'boat-booking-core' ); ?></option>
+							<option value="confirmed" <?php selected( $booking->status, 'confirmed' ); ?>><?php _e( 'Confirmed', 'boat-booking-core' ); ?></option>
+							<option value="pending_payment" <?php selected( $booking->status, 'pending_payment' ); ?>><?php _e( 'Pending Payment', 'boat-booking-core' ); ?></option>
+							<option value="completed" <?php selected( $booking->status, 'completed' ); ?>><?php _e( 'Completed', 'boat-booking-core' ); ?></option>
+							<option value="cancelled" <?php selected( $booking->status, 'cancelled' ); ?>><?php _e( 'Cancelled', 'boat-booking-core' ); ?></option>
+						</select>
+						<p style="color:#666;font-size:12px;"><?php _e( 'Status changes are saved automatically.', 'boat-booking-core' ); ?></p>
+					</div>
+				</div>
+
+			</div>
 		</div>
 		<?php
 	}
@@ -493,7 +666,7 @@ class BookingDashboard {
 		
 		// Generate CSV
 		$filename = 'boat-bookings-' . date( 'Y-m-d' ) . '.csv';
-		$headers = array( 'ID', 'Boat', 'Guest Name', 'Guest Email', 'Guest Phone', 'Start Date', 'End Date', 'Total Price', 'Status', 'Payment Status', 'Created At' );
+		$headers = array( 'ID', 'Reference', 'Type', 'Boat / Package', 'Guest Name', 'Guest Email', 'Guest Phone', 'Start Date', 'End Date', 'Total Price', 'Status', 'Payment Status', 'Created At' );
 		
 		$output = fopen( 'php://temp', 'r+' );
 		
@@ -508,6 +681,8 @@ class BookingDashboard {
 			$boat = get_post( $booking['boat_id'] );
 			$row = array(
 				$booking['id'],
+				$booking['booking_reference'] ?? '',
+				$booking['item_type'] ?? 'boat',
 				$boat ? $boat->post_title : 'Deleted',
 				$booking['guest_name'],
 				$booking['guest_email'],

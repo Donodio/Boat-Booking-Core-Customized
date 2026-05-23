@@ -71,12 +71,12 @@ class BoatGrid extends \Elementor\Widget_Base
 			)
 		);
 
-		$this->add_control(
+		$this->add_responsive_control(
 			'grid_columns',
 			array(
-				'label' => __('Columns', 'boat-booking-core'),
-				'type' => \Elementor\Controls_Manager::SELECT,
-				'options' => array(
+				'label'          => __('Columns', 'boat-booking-core'),
+				'type'           => \Elementor\Controls_Manager::SELECT,
+				'options'        => array(
 					'1' => __('1 Column', 'boat-booking-core'),
 					'2' => __('2 Columns', 'boat-booking-core'),
 					'3' => __('3 Columns', 'boat-booking-core'),
@@ -84,36 +84,12 @@ class BoatGrid extends \Elementor\Widget_Base
 					'5' => __('5 Columns', 'boat-booking-core'),
 					'6' => __('6 Columns', 'boat-booking-core'),
 				),
-				'default' => '3',
-			)
-		);
-
-		$this->add_responsive_control(
-			'grid_columns_tablet',
-			array(
-				'label' => __('Tablet Columns', 'boat-booking-core'),
-				'type' => \Elementor\Controls_Manager::SELECT,
-				'options' => array(
-					'' => __('Default', 'boat-booking-core'),
-					'1' => __('1 Column', 'boat-booking-core'),
-					'2' => __('2 Columns', 'boat-booking-core'),
-					'3' => __('3 Columns', 'boat-booking-core'),
+				'default'        => '3',
+				'tablet_default' => '2',
+				'mobile_default' => '1',
+				'selectors'      => array(
+					'{{WRAPPER}} .bbc-boats-grid' => 'grid-template-columns: repeat({{VALUE}}, 1fr);',
 				),
-				'default' => '2',
-			)
-		);
-
-		$this->add_responsive_control(
-			'grid_columns_mobile',
-			array(
-				'label' => __('Mobile Columns', 'boat-booking-core'),
-				'type' => \Elementor\Controls_Manager::SELECT,
-				'options' => array(
-					'' => __('Default', 'boat-booking-core'),
-					'1' => __('1 Column', 'boat-booking-core'),
-					'2' => __('2 Columns', 'boat-booking-core'),
-				),
-				'default' => '1',
 			)
 		);
 
@@ -160,6 +136,85 @@ class BoatGrid extends \Elementor\Widget_Base
 				'label_off' => __('Hide', 'boat-booking-core'),
 				'return_value' => 'yes',
 				'default' => 'yes',
+			)
+		);
+
+		$this->add_control(
+			'show_star_rating',
+			array(
+				'label' => __('Show Star Rating', 'boat-booking-core'),
+				'type' => \Elementor\Controls_Manager::SWITCHER,
+				'label_on' => __('Yes', 'boat-booking-core'),
+				'label_off' => __('No', 'boat-booking-core'),
+				'return_value' => 'yes',
+				'default' => '',
+			)
+		);
+
+		$this->add_control(
+			'show_condition_badge',
+			array(
+				'label' => __('Show Condition Badge', 'boat-booking-core'),
+				'type' => \Elementor\Controls_Manager::SWITCHER,
+				'label_on' => __('Yes', 'boat-booking-core'),
+				'label_off' => __('No', 'boat-booking-core'),
+				'return_value' => 'yes',
+				'default' => '',
+			)
+		);
+
+		$this->add_control(
+			'show_details_button',
+			array(
+				'label' => __('Show Details Button', 'boat-booking-core'),
+				'type' => \Elementor\Controls_Manager::SWITCHER,
+				'label_on' => __('Yes', 'boat-booking-core'),
+				'label_off' => __('No', 'boat-booking-core'),
+				'return_value' => 'yes',
+				'default' => '',
+			)
+		);
+
+		$this->add_control(
+			'details_button_text',
+			array(
+				'label' => __('Details Button Text', 'boat-booking-core'),
+				'type' => \Elementor\Controls_Manager::TEXT,
+				'default' => __('Details', 'boat-booking-core'),
+				'condition' => array('show_details_button' => 'yes'),
+			)
+		);
+
+		$this->add_control(
+			'primary_button_text',
+			array(
+				'label' => __('Primary Button Text', 'boat-booking-core'),
+				'type' => \Elementor\Controls_Manager::TEXT,
+				'default' => __('Quick Book', 'boat-booking-core'),
+			)
+		);
+
+		$this->add_control(
+			'show_image_overlay',
+			array(
+				'label' => __('Image Gradient Overlay', 'boat-booking-core'),
+				'type' => \Elementor\Controls_Manager::SWITCHER,
+				'label_on' => __('Yes', 'boat-booking-core'),
+				'label_off' => __('No', 'boat-booking-core'),
+				'return_value' => 'yes',
+				'default' => '',
+			)
+		);
+
+		$this->add_control(
+			'show_guest_count',
+			array(
+				'label' => __('Show Guest Count', 'boat-booking-core'),
+				'type' => \Elementor\Controls_Manager::SWITCHER,
+				'label_on' => __('Yes', 'boat-booking-core'),
+				'label_off' => __('No', 'boat-booking-core'),
+				'return_value' => 'yes',
+				'default' => '',
 			)
 		);
 
@@ -1102,23 +1157,6 @@ class BoatGrid extends \Elementor\Widget_Base
 			)
 		);
 
-		$this->add_control(
-			'specs_icon_text_gap',
-			array(
-				'label' => __('Icon to Text Space', 'boat-booking-core'),
-				'type' => \Elementor\Controls_Manager::SLIDER,
-				'range' => array(
-					'px' => array(
-						'min' => 2,
-						'max' => 16,
-					),
-				),
-				'default' => array('size' => 8),
-				'selectors' => array(
-					'{{WRAPPER}} .bbc-spec-item' => 'gap: {{SIZE}}px;',
-				),
-			)
-		);
 
 		$this->add_control(
 			'view_button_margin_top',
@@ -1175,11 +1213,7 @@ class BoatGrid extends \Elementor\Widget_Base
 	{
 		$settings = $this->get_settings_for_display();
 
-		$grid_columns = intval($settings['grid_columns']);
-		$grid_columns_tablet = !empty($settings['grid_columns_tablet']) ? intval($settings['grid_columns_tablet']) : 2;
-		$grid_columns_mobile = !empty($settings['grid_columns_mobile']) ? intval($settings['grid_columns_mobile']) : 1;
 		$boats_per_page = intval($settings['boats_per_page']);
-		$grid_gap = intval($settings['grid_gap']['size']);
 
 		$args = array(
 			'post_type' => 'boat',
@@ -1207,21 +1241,7 @@ class BoatGrid extends \Elementor\Widget_Base
 			echo '<h2 class="bbc-boat-grid-title" style="margin-bottom: 24px;">' . esc_html($settings['section_title']) . '</h2>';
 		}
 
-		$unique_id = 'bbc-grid-' . uniqid();
-		echo '<div class="bbc-boats-grid" id="' . esc_attr($unique_id) . '" style="display: grid; grid-template-columns: repeat(' . $grid_columns . ', 1fr); gap: ' . $grid_gap . 'px;">';
-		
-		echo '<style>
-		@media (max-width: 1024px) {
-			#' . $unique_id . ' {
-				grid-template-columns: repeat(' . $grid_columns_tablet . ', 1fr) !important;
-			}
-		}
-		@media (max-width: 767px) {
-			#' . $unique_id . ' {
-				grid-template-columns: repeat(' . $grid_columns_mobile . ', 1fr) !important;
-			}
-		}
-		</style>';
+		echo '<div class="bbc-boats-grid">';
 
 		if ($query->have_posts()) {
 			while ($query->have_posts()) {
@@ -1272,19 +1292,64 @@ class BoatGrid extends \Elementor\Widget_Base
 
 				$main_image = get_the_post_thumbnail_url($boat_id, 'medium_large');
 
+				// Condition badge
+				$condition = $get_m('condition');
+				$condition_labels = array(
+					'new' => __('New Listing', 'boat-booking-core'),
+					'like_new' => __('Like New', 'boat-booking-core'),
+					'excellent' => __('Excellent', 'boat-booking-core'),
+				);
+				$condition_label = isset($condition_labels[$condition]) ? $condition_labels[$condition] : '';
+
+				// Star rating
+				$rating = '';
+				$review_count = 0;
+				if ($settings['show_star_rating'] === 'yes') {
+					global $wpdb;
+					$reviews_table = $wpdb->prefix . 'bbc_reviews';
+					if ($wpdb->get_var("SHOW TABLES LIKE '{$reviews_table}'") === $reviews_table) {
+						$rat = $wpdb->get_row($wpdb->prepare(
+							"SELECT ROUND(AVG(rating),1) as avg_r, COUNT(*) as cnt FROM {$reviews_table} WHERE boat_id = %d AND status = 'approved'", $boat_id
+						));
+						if ($rat && $rat->cnt > 0) {
+							$rating = $rat->avg_r;
+							$review_count = $rat->cnt;
+						}
+					}
+				}
+
+				$show_details = $settings['show_details_button'] === 'yes';
+				$primary_text = $settings['primary_button_text'] ?: __('Quick Book', 'boat-booking-core');
+				$details_text = $settings['details_button_text'] ?: __('Details', 'boat-booking-core');
+
 				?>
 				<article class="bbc-boat-card">
 					<a href="<?php the_permalink(); ?>" class="bbc-boat-card-link">
 						<div class="bbc-boat-image-wrap">
 							<?php if ($main_image): ?>
 								<img src="<?php echo esc_url($main_image); ?>" class="bbc-boat-image"
-									style="width: 100%; height: 100%; object-fit: cover;">
+									style="width: 100%; height: 100%; object-fit: cover;"
+									alt="<?php echo esc_attr(get_the_title()); ?>">
 							<?php else: ?>
 								<div class="bbc-boat-image bbc-no-image"><span><?php _e('No Image', 'boat-booking-core'); ?></span></div>
 							<?php endif; ?>
 
-							<?php if ($boat_type_label): ?>
+							<?php if ($settings['show_condition_badge'] === 'yes' && $condition_label): ?>
+								<span class="bbc-condition-badge"><?php echo esc_html($condition_label); ?></span>
+							<?php elseif ($boat_type_label): ?>
 								<span class="bbc-boat-type"><?php echo esc_html($boat_type_label); ?></span>
+							<?php endif; ?>
+
+							<?php if ($settings['show_image_overlay'] === 'yes'): ?>
+								<div class="bbc-image-gradient">
+									<?php if ($rating): ?>
+										<div class="bbc-star-rating">
+											<svg viewBox="0 0 24 24" fill="currentColor" width="14" height="14"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
+											<span class="bbc-rating-value"><?php echo esc_html($rating); ?></span>
+											<span class="bbc-rating-count">(<?php echo esc_html($review_count); ?> <?php _e('reviews', 'boat-booking-core'); ?>)</span>
+										</div>
+									<?php endif; ?>
+								</div>
 							<?php endif; ?>
 						</div>
 
@@ -1317,6 +1382,21 @@ class BoatGrid extends \Elementor\Widget_Base
 								</div>
 							</div>
 
+							<?php if ($settings['show_guest_count'] === 'yes' && $max_guests): ?>
+								<div class="bbc-meta-icons">
+									<div class="bbc-meta-item">
+										<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>
+										<span><?php echo esc_html($max_guests); ?> <?php _e('Guests', 'boat-booking-core'); ?></span>
+									</div>
+									<?php if ($location): ?>
+									<div class="bbc-meta-item">
+										<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+										<span><?php echo esc_html($location); ?></span>
+									</div>
+									<?php endif; ?>
+								</div>
+							<?php endif; ?>
+
 							<?php if ($settings['show_excerpt'] === 'yes'): ?>
 								<?php $excerpt = get_the_excerpt(); ?>
 								<?php if ($excerpt): ?>
@@ -1327,37 +1407,31 @@ class BoatGrid extends \Elementor\Widget_Base
 							<?php if ($settings['show_quick_specs'] === 'yes'): ?>
 								<div class="bbc-boat-specs">
 									<div class="bbc-spec-item">
-										<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"
-											stroke-linejoin="round">
-											<path d="M2 3h20v14H2z" />
-											<path d="M2 17l4 4h12l4-4" />
-											<path d="M12 3v14" />
+										<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+											<path d="M2 3h20v14H2z" /><path d="M2 17l4 4h12l4-4" /><path d="M12 3v14" />
 										</svg>
 										<span><?php echo esc_html($length . ' ' . $length_unit); ?></span>
 									</div>
 									<div class="bbc-spec-item">
-										<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"
-											stroke-linejoin="round">
-											<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
-											<circle cx="9" cy="7" r="4" />
+										<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+											<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" />
 										</svg>
 										<span><?php echo esc_html($max_guests); ?></span>
 									</div>
 									<div class="bbc-spec-item">
-										<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"
-											stroke-linejoin="round">
-											<path d="M2 4v16" />
-											<path d="M2 8h18a2 2 0 0 1 2 2v10" />
-											<path d="M2 17h20" />
-											<path d="M6 8v9" />
+										<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+											<path d="M2 4v16" /><path d="M2 8h18a2 2 0 0 1 2 2v10" /><path d="M2 17h20" /><path d="M6 8v9" />
 										</svg>
 										<span><?php echo esc_html($cabins); ?></span>
 									</div>
 								</div>
 							<?php endif; ?>
 
-							<div class="bbc-boat-footer">
-								<span class="bbc-book-btn"><?php echo esc_html($settings['view_button_text'] ?: __('Book Now', 'boat-booking-core')); ?></span>
+							<div class="bbc-boat-footer<?php echo $show_details ? ' bbc-dual-buttons' : ''; ?>">
+								<?php if ($show_details): ?>
+									<span class="bbc-details-btn"><?php echo esc_html($details_text); ?></span>
+								<?php endif; ?>
+								<span class="bbc-book-btn"><?php echo esc_html($settings['view_button_text'] ?: $primary_text); ?></span>
 							</div>
 						</div>
 					</a>

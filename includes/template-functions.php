@@ -371,6 +371,7 @@ if (!function_exists('bbc_get_lowest_price')) {
 			set_transient($transient_key, $lowest_price, DAY_IN_SECONDS);
 		}
 
+		return $lowest_price;
 	}
 }
 
@@ -496,5 +497,61 @@ if (!function_exists('bbc_get_boats')) {
 		$args = wp_parse_args($args, $defaults);
 
 		return new WP_Query($args);
+	}
+}
+
+/**
+ * Get boat types from settings (falls back to defaults if none saved).
+ *
+ * @return array  Array of ['value' => string, 'label' => string]
+ */
+if ( ! function_exists( 'bbc_get_boat_types' ) ) {
+	function bbc_get_boat_types(): array {
+		$settings = get_option( 'bbc_general_settings', array() );
+		$types    = ! empty( $settings['boat_types'] ) ? $settings['boat_types'] : array();
+		if ( empty( $types ) ) {
+			$types = array(
+				array( 'value' => 'yacht',    'label' => 'Yacht' ),
+				array( 'value' => 'boat',     'label' => 'Boat' ),
+				array( 'value' => 'pontoon',  'label' => 'Pontoon' ),
+				array( 'value' => 'jet_ski',  'label' => 'Jet Ski' ),
+			);
+		}
+		return $types;
+	}
+}
+
+/**
+ * Get boat types as a flat associative array: value => label
+ *
+ * @return array
+ */
+if ( ! function_exists( 'bbc_get_boat_types_assoc' ) ) {
+	function bbc_get_boat_types_assoc(): array {
+		$types = bbc_get_boat_types();
+		$assoc = array();
+		foreach ( $types as $t ) {
+			if ( ! empty( $t['value'] ) ) {
+				$assoc[ $t['value'] ] = $t['label'];
+			}
+		}
+		return $assoc;
+	}
+}
+
+/**
+ * Get enabled payment gateways array.
+ * Returns array of enabled gateway slugs as keys with truthy values.
+ *
+ * @return array  e.g. ['stripe' => '1', 'manual' => '1']
+ */
+if ( ! function_exists( 'bbc_get_enabled_gateways' ) ) {
+	function bbc_get_enabled_gateways(): array {
+		$settings = get_option( 'bbc_general_settings', array() );
+		if ( ! empty( $settings['enabled_gateways'] ) ) {
+			return $settings['enabled_gateways'];
+		}
+		// Default: all three enabled
+		return array( 'stripe' => '1', 'paypal' => '1', 'manual' => '1' );
 	}
 }

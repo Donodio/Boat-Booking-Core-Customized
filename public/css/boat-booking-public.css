@@ -3,7 +3,7 @@
  * Softer, elegant design with marine theme
  */
 
-@import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;500;600;700&family=Inter:wght@300;400;500;600;700&display=swap');
+/* Font families inherited from theme */
 
 /* CSS Variables for dynamic theming - inherit from theme where available */
 :root {
@@ -11,13 +11,13 @@
     --bbc-secondary-color: var(--e-global-color-secondary, #0052a3);
     --bbc-accent-color: var(--e-global-color-accent, #00a0d2);
     --bbc-border-radius: 8px;
-    --bbc-font-heading: 'Playfair Display', Georgia, serif;
-    --bbc-font-body: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    --bbc-font-heading: inherit;
+    --bbc-font-body: inherit;
 }
 
 .bbc-single-boat,
 .bbc-boats-archive {
-    font-family: var(--bbc-font-body);
+    font-family: inherit;
     color: inherit;
     background: inherit;
 }
@@ -875,9 +875,14 @@
     margin: 0 auto;
     width: 100%;
     box-sizing: border-box;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
+}
+
+/* Ensure Elementor widget containers for boat widgets stretch full width */
+.elementor-widget-bbc_boat_listing .elementor-widget-container,
+.elementor-widget-bbc_boat_grid .elementor-widget-container,
+.elementor-widget-bbc_boat_listing,
+.elementor-widget-bbc_boat_grid {
+    width: 100%;
 }
 
 .bbc-boat-listing-widget .bbc-boats-grid {
@@ -1231,6 +1236,119 @@
     color: #fff;
 }
 
+/* Condition Badge - positioned top-right on card image */
+.bbc-condition-badge {
+    position: absolute;
+    top: 15px;
+    right: 15px;
+    background: var(--bbc-primary-color);
+    color: #fff;
+    padding: 4px 12px;
+    border-radius: 20px;
+    font-size: 10px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    z-index: 2;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.2);
+}
+
+/* Image Gradient Overlay */
+.bbc-image-gradient {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    padding: 16px;
+    background: linear-gradient(to top, rgba(0,0,0,0.7) 0%, transparent 100%);
+    z-index: 2;
+}
+
+/* Star Rating */
+.bbc-star-rating {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    color: var(--bbc-primary-color, #d9b230);
+}
+
+.bbc-star-rating svg {
+    width: 14px;
+    height: 14px;
+    flex-shrink: 0;
+}
+
+.bbc-rating-value {
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--bbc-primary-color, #d9b230);
+}
+
+.bbc-rating-count {
+    font-size: 12px;
+    color: rgba(255,255,255,0.7);
+    font-weight: 400;
+    margin-left: 4px;
+}
+
+/* Meta Icons Row (guest count + location inline) */
+.bbc-meta-icons {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    margin-bottom: 12px;
+    flex-wrap: wrap;
+}
+
+.bbc-meta-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 14px;
+    color: #888;
+    font-weight: 500;
+}
+
+.bbc-meta-item svg {
+    width: 16px;
+    height: 16px;
+    flex-shrink: 0;
+    opacity: 0.7;
+}
+
+/* Dual Buttons Layout */
+.bbc-boat-footer.bbc-dual-buttons {
+    display: flex;
+    gap: 8px;
+    margin-top: 10px;
+}
+
+.bbc-details-btn {
+    display: block;
+    flex: 1;
+    min-width: 30%;
+    background: rgba(255,255,255,0.1);
+    color: inherit;
+    padding: 12px 16px;
+    border-radius: 8px;
+    text-align: center;
+    font-weight: 700;
+    font-size: 14px;
+    transition: all 0.3s ease;
+    border: none;
+    cursor: pointer;
+    text-decoration: none !important;
+}
+
+.bbc-details-btn:hover {
+    background: rgba(255,255,255,0.2);
+}
+
+.bbc-dual-buttons .bbc-book-btn {
+    flex: 2;
+    min-width: 60%;
+}
+
 /* Search Widget V2 - Enhanced Layouts */
 .bbc-search-wrapper-v2 {
     width: 100%;
@@ -1250,10 +1368,15 @@
     border: 1px solid #eee;
 }
 
+/* Date field: full area is clickable */
+.bbc-field-date { cursor: pointer; }
+.bbc-field-date input[type="date"] { cursor: pointer; }
+
 /* Horizontal Layout */
 .bbc-search-form-v2.layout-horizontal {
     flex-direction: row;
-    align-items: center;
+    align-items: stretch;
+    padding: 0;
 }
 
 .bbc-search-form-v2.layout-horizontal .bbc-search-group-v2 {
@@ -4837,6 +4960,9 @@ body.post-type-archive-boat .elementor-widget-bbc_boat_listing~.bbc-boats-archiv
 
 @media (max-width: 480px) {
     .bbc-booking-widget {
+        max-width: 100% !important;
+        width: 100% !important;
+        box-sizing: border-box !important;
         padding: 16px !important;
         border-radius: 10px !important;
     }
@@ -4923,6 +5049,27 @@ body.post-type-archive-boat .elementor-widget-bbc_boat_listing~.bbc-boats-archiv
     .bbc-reference-number {
         font-size: 15px !important;
     }
+}
+
+/* Small phone breakpoints — e.g. Tecno Camon, 390px devices */
+@media (max-width: 390px) {
+    .bbc-booking-widget { padding: 14px !important; }
+    .bbc-calendar-grid > div { font-size: 10px !important; padding: 3px !important; }
+    .bbc-duration-option { min-width: 80px !important; font-size: 12px !important; }
+    .bbc-btn { font-size: 13px !important; padding: 11px 14px !important; }
+    .bbc-summary-label, .bbc-summary-value { font-size: 13px !important; }
+}
+
+@media (max-width: 360px) {
+    .bbc-booking-widget { padding: 12px !important; }
+    .bbc-step-label { font-size: 9px !important; }
+    .bbc-booking-nav { gap: 8px !important; }
+    .bbc-btn { font-size: 12px !important; padding: 10px 12px !important; }
+    .bbc-field-group input,
+    .bbc-field-group select,
+    .bbc-field-group textarea { font-size: 13px !important; padding: 9px 10px !important; }
+    .bbc-calendar-grid > div { font-size: 9px !important; }
+    .bbc-summary-label, .bbc-summary-value { font-size: 12px !important; }
 }
 
 /* Booking Button Widget - Mobile */
@@ -5685,3 +5832,437 @@ body.post-type-archive-boat .elementor-widget-bbc_boat_listing~.bbc-boats-archiv
     }
 }
 
+/* =========================================
+   ADD-ONS PANEL
+   ========================================= */
+
+.bbc-addons-wrapper {
+    margin-top: 20px;
+}
+
+.bbc-addons-toggle {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    padding: 12px 16px;
+    background: #f0f7ff;
+    border: 1px solid #c2d9f0;
+    border-radius: var(--bbc-border-radius);
+    font-family: var(--bbc-font-body);
+    font-size: 15px;
+    font-weight: 500;
+    color: #0052a3;
+    cursor: pointer;
+    text-align: left;
+    transition: background 0.2s, border-color 0.2s;
+}
+
+.bbc-addons-toggle:hover {
+    background: #dff0ff;
+    border-color: #0066cc;
+}
+
+.bbc-addons-toggle-icon {
+    font-size: 18px;
+    line-height: 1;
+    font-style: normal;
+}
+
+.bbc-addons-count-chip {
+    display: none;
+    margin-left: auto;
+    background: #0066cc;
+    color: #fff;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 2px 10px;
+    border-radius: 50px;
+    white-space: nowrap;
+}
+
+.bbc-addons-panel {
+    display: none;
+    border: 1px solid #c2d9f0;
+    border-top: none;
+    border-radius: 0 0 var(--bbc-border-radius) var(--bbc-border-radius);
+    background: #fff;
+    overflow: hidden;
+}
+
+.bbc-addon-category-block {
+    border-bottom: 1px solid #e8f0fa;
+}
+
+.bbc-addon-category-block:last-child {
+    border-bottom: none;
+}
+
+.bbc-category-toggle {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    padding: 12px 16px;
+    background: none;
+    border: none;
+    font-family: var(--bbc-font-body);
+    font-size: 14px;
+    font-weight: 600;
+    color: #333;
+    cursor: pointer;
+    text-align: left;
+    transition: background 0.15s;
+}
+
+.bbc-category-toggle:hover {
+    background: #f8f9fa;
+}
+
+.bbc-cat-chevron {
+    font-size: 12px;
+    color: #666;
+    transition: transform 0.2s;
+}
+
+.bbc-category-items {
+    display: none;
+    padding: 0 16px 12px;
+}
+
+.bbc-addon-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 10px 0;
+    border-bottom: 1px solid #f0f0f0;
+    cursor: pointer;
+    width: 100%;
+    box-sizing: border-box;
+}
+
+.bbc-addon-row:last-child {
+    border-bottom: none;
+}
+
+.bbc-addon-checkbox {
+    flex-shrink: 0;
+    width: 16px;
+    height: 16px;
+    accent-color: #0066cc;
+    cursor: pointer;
+    margin-top: 2px;
+}
+
+.bbc-addon-info {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.bbc-addon-name {
+    font-size: 13px;
+    font-weight: 600;
+    color: #222;
+    line-height: 1.3;
+}
+
+.bbc-addon-desc {
+    font-size: 11px;
+    color: #777;
+    line-height: 1.4;
+    margin-top: 2px;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.bbc-addon-price-tag {
+    flex-shrink: 0;
+    text-align: right;
+    font-size: 14px;
+    font-weight: 600;
+    color: #0052a3;
+    white-space: nowrap;
+}
+
+.bbc-addon-price-tag small {
+    display: block;
+    font-size: 11px;
+    font-weight: 400;
+    color: #888;
+}
+
+/* Upsell page add-ons */
+.bbc-upsell-wrap {
+    max-width: 680px;
+    margin: 40px auto;
+    font-family: var(--bbc-font-body);
+}
+
+.bbc-upsell-booking-summary {
+    background: #f0f7ff;
+    border: 1px solid #c2d9f0;
+    border-radius: var(--bbc-border-radius);
+    padding: 20px 24px;
+    margin-bottom: 28px;
+}
+
+.bbc-upsell-booking-summary h3 {
+    margin: 0 0 12px;
+    font-size: 16px;
+    font-weight: 600;
+    color: #0052a3;
+}
+
+.bbc-upsell-booking-summary p {
+    margin: 4px 0;
+    font-size: 14px;
+    color: #444;
+}
+
+.bbc-upsell-addons-section h2 {
+    font-size: 22px;
+    margin-bottom: 16px;
+}
+
+.bbc-upsell-addon-category {
+    border: 1px solid #e0e8f4;
+    border-radius: var(--bbc-border-radius);
+    margin-bottom: 12px;
+    overflow: hidden;
+}
+
+.bbc-upsell-cat-header {
+    background: #f8f9fa;
+    padding: 12px 16px;
+    font-weight: 600;
+    font-size: 14px;
+    color: #333;
+    border-bottom: 1px solid #e0e8f4;
+}
+
+.bbc-upsell-cat-items {
+    padding: 0 16px;
+}
+
+.bbc-upsell-total-bar {
+    position: sticky;
+    bottom: 0;
+    background: #fff;
+    border-top: 2px solid #0066cc;
+    padding: 16px 0;
+    margin-top: 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+}
+
+.bbc-upsell-total-label {
+    font-size: 16px;
+    color: #444;
+}
+
+.bbc-upsell-total-amount {
+    font-size: 22px;
+    font-weight: 700;
+    color: #0052a3;
+}
+
+.bbc-upsell-actions {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+.bbc-btn-addon-pay {
+    flex: 1;
+    padding: 14px 24px;
+    background: #0066cc;
+    color: #fff;
+    border: none;
+    border-radius: var(--bbc-border-radius);
+    font-size: 16px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.2s;
+}
+
+.bbc-btn-addon-pay:hover {
+    background: #0052a3;
+}
+
+.bbc-btn-addon-pay:disabled {
+    background: #99c2e8;
+    cursor: not-allowed;
+}
+
+.bbc-btn-addon-skip {
+    padding: 14px 24px;
+    background: none;
+    color: #666;
+    border: 1px solid #ccc;
+    border-radius: var(--bbc-border-radius);
+    font-size: 15px;
+    cursor: pointer;
+    transition: border-color 0.2s, color 0.2s;
+}
+
+.bbc-btn-addon-skip:hover {
+    border-color: #999;
+    color: #333;
+}
+
+.bbc-upsell-notice {
+    background: #fff8e6;
+    border: 1px solid #f5c842;
+    border-radius: var(--bbc-border-radius);
+    padding: 14px 18px;
+    font-size: 14px;
+    color: #7a5a00;
+    margin-bottom: 20px;
+}
+
+
+/* ============================================================
+   BOOKING SUMMARY CARD — Step 3
+   ============================================================ */
+.bbc-summary-card {
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    overflow: hidden;
+    margin-bottom: 20px;
+    box-shadow: 0 1px 4px rgba(0,0,0,.05);
+}
+.bbc-summary-card-title {
+    background: #f8fafc;
+    border-bottom: 1px solid #e2e8f0;
+    padding: 13px 18px;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: .05em;
+    text-transform: uppercase;
+    color: #64748b;
+}
+.bbc-summary-line {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 10px 18px;
+    font-size: 14px;
+    color: #334155;
+    border-bottom: 1px solid #f1f5f9;
+}
+.bbc-summary-line:last-child { border-bottom: none; }
+.bbc-summary-label { color: #64748b; }
+.bbc-summary-value { font-weight: 500; color: #1e293b; text-align: right; }
+.bbc-summary-divider {
+    height: 1px;
+    background: #e2e8f0;
+    margin: 0;
+}
+.bbc-summary-total-row {
+    padding: 14px 18px;
+    background: #f8fafc;
+}
+.bbc-summary-total-row .bbc-summary-label {
+    font-size: 15px;
+    font-weight: 700;
+    color: #1e293b;
+}
+.bbc-summary-total-row .bbc-summary-value {
+    font-size: 20px;
+    font-weight: 800;
+    color: var(--bbc-primary, #0066cc);
+}
+
+/* ============================================================
+   PAYMENT METHOD CARDS — Step 3
+   ============================================================ */
+.bbc-payment-method-section { margin-bottom: 20px; }
+.bbc-payment-method-title {
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: .05em;
+    text-transform: uppercase;
+    color: #64748b;
+    margin-bottom: 10px;
+}
+.bbc-payment-options {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.bbc-payment-card {
+    display: block;
+    cursor: pointer;
+    border-radius: 10px;
+    border: 2px solid #e2e8f0;
+    background: #fff;
+    transition: border-color .18s, box-shadow .18s;
+}
+.bbc-payment-card:hover { border-color: #93c5fd; }
+.bbc-payment-card input[type="radio"] { display: none; }
+.bbc-payment-card input[type="radio"]:checked + .bbc-payment-card-inner {
+    /* handled by sibling selector below */
+}
+.bbc-payment-card:has(input:checked) {
+    border-color: var(--bbc-primary, #0066cc);
+    box-shadow: 0 0 0 3px rgba(0,102,204,.1);
+    background: #f0f7ff;
+}
+.bbc-payment-card-inner {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 12px 16px;
+}
+.bbc-payment-logo {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    border-radius: 8px;
+    overflow: hidden;
+}
+.bbc-payment-logo svg { display: block; }
+.bbc-payment-card-label {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+.bbc-payment-card-label strong {
+    font-size: 14px;
+    color: #1e293b;
+    font-weight: 600;
+}
+.bbc-payment-card-label small {
+    font-size: 12px;
+    color: #94a3b8;
+}
+.bbc-payment-card-check {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    border: 2px solid #e2e8f0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 12px;
+    color: transparent;
+    flex-shrink: 0;
+    transition: background .15s, border-color .15s, color .15s;
+}
+.bbc-payment-card:has(input:checked) .bbc-payment-card-check {
+    background: var(--bbc-primary, #0066cc);
+    border-color: var(--bbc-primary, #0066cc);
+    color: #fff;
+}

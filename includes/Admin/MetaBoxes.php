@@ -35,6 +35,7 @@ class MetaBoxes
 		add_meta_box('bbc_boat_location', __('Location & Operations', 'boat-booking-core'), array($this, 'render_location_box'), 'boat', 'normal', 'high');
 		add_meta_box('bbc_boat_media', __('Photo Gallery', 'boat-booking-core'), array($this, 'render_media_box'), 'boat', 'normal', 'high');
 		add_meta_box('bbc_boat_policies', __('Policies & Additional Info', 'boat-booking-core'), array($this, 'render_policies_box'), 'boat', 'normal', 'high');
+		add_meta_box('bbc_boat_addons', __('Booking Add-Ons', 'boat-booking-core'), array($this, 'render_addons_box'), 'boat', 'normal', 'high');
 		add_meta_box('bbc_boat_pricing', __('Pricing & Availability', 'boat-booking-core'), array($this, 'render_pricing_box'), 'boat', 'normal', 'high');
 	}
 
@@ -133,12 +134,10 @@ class MetaBoxes
 			<div class="bbc-field">
 				<label for="bbc_boat_type">Boat Type</label>
 				<select name="bbc_boat_type" id="bbc_boat_type">
-					<option value="">Select Type</option>
-					<option value="yacht" <?php selected($boat_type, 'yacht'); ?>>Yacht</option>
-					<option value="sailboat" <?php selected($boat_type, 'sailboat'); ?>>Sailboat</option>
-					<option value="catamaran" <?php selected($boat_type, 'catamaran'); ?>>Catamaran</option>
-					<option value="motorboat" <?php selected($boat_type, 'motorboat'); ?>>Motorboat</option>
-					<option value="fishing" <?php selected($boat_type, 'fishing'); ?>>Fishing Boat</option>
+					<option value=""><?php _e('Select Type', 'boat-booking-core'); ?></option>
+					<?php foreach (bbc_get_boat_types() as $bt): ?>
+					<option value="<?php echo esc_attr($bt['value']); ?>" <?php selected($boat_type, $bt['value']); ?>><?php echo esc_html($bt['label']); ?></option>
+					<?php endforeach; ?>
 				</select>
 			</div>
 			<div class="bbc-field">
@@ -530,13 +529,13 @@ class MetaBoxes
 					var frame = wp.media({ title: 'Select Images', multiple: true, library: { type: 'image' } });
 					frame.on('select', function () {
 						var attachments = frame.state().get('selection').map(function (att) {
-							att.toJSON();
-							return att;
+							return att.toJSON();
 						});
 						$('.bbc-gallery-empty').remove();
 						attachments.forEach(function (att) {
+							var thumb = (att.sizes && att.sizes.thumbnail) ? att.sizes.thumbnail.url : att.url;
 							var html = '<div class="bbc-gallery-item" data-id="' + att.id + '">' +
-								'<img src="' + att.sizes.thumbnail.url + '">' +
+								'<img src="' + thumb + '">' +
 								'<button type="button" class="bbc-remove-image button-link">Remove</button>' +
 								'<input type="hidden" name="bbc_gallery[]" value="' + att.id + '">' +
 								'</div>';
@@ -648,6 +647,206 @@ class MetaBoxes
 		<?php
 	}
 
+	public function render_addons_box($post)
+	{
+		$global_addons   = get_option( 'bbc_global_addons', array() );
+		$enabled_ids     = get_post_meta( $post->ID, '_bbc_enabled_addon_ids', true );
+		if ( ! is_array( $enabled_ids ) ) $enabled_ids = array();
+
+		// Panel A — assign from global add-ons
+		if ( ! empty( $global_addons ) ) {
+			echo '<div class="bbc-global-addon-selector">';
+			echo '<p class="description">' . esc_html__( 'Tick the add-ons that apply to this boat. Manage all add-ons in Bookings → Add-ons.', 'boat-booking-core' ) . '</p>';
+			foreach ( $global_addons as $cat ) {
+				if ( empty( $cat['items'] ) ) continue;
+				echo '<div class="bbc-gcat-block">';
+				echo '<button type="button" class="bbc-gcat-toggle">';
+				echo '<span>' . esc_html( $cat['category'] ) . '</span>';
+				echo '<span class="bbc-gcat-chevron">&#9660;</span>';
+				echo '</button>';
+				echo '<div class="bbc-gcat-items">';
+				foreach ( $cat['items'] as $item ) {
+					$item_id    = isset( $item['id'] ) ? $item['id'] : '';
+					$checked    = in_array( $item_id, $enabled_ids, true ) ? 'checked' : '';
+					$price_type = isset( $item['price_type'] ) ? $item['price_type'] : 'fixed';
+					$price_lbl  = array( 'fixed' => 'per booking', 'per_person' => 'per person', 'per_hour' => 'per hour', 'per_day' => 'per day' );
+					$lbl        = isset( $price_lbl[ $price_type ] ) ? $price_lbl[ $price_type ] : 'per booking';
+					echo '<label class="bbc-gitem-row">';
+					echo '<input type="checkbox" name="bbc_enabled_addon_ids[]" value="' . esc_attr( $item_id ) . '" ' . $checked . '>';
+					echo '<span class="bbc-gitem-name">' . esc_html( $item['name'] ) . '</span>';
+					if ( ! empty( $item['description'] ) ) {
+						echo '<span class="bbc-gitem-desc">' . esc_html( $item['description'] ) . '</span>';
+					}
+					echo '<span class="bbc-gitem-price">$' . number_format( floatval( $item['price'] ), 2 ) . ' <small>' . esc_html( $lbl ) . '</small></span>';
+					echo '</label>';
+				}
+				echo '</div></div>';
+			}
+			echo '</div>';
+			echo '<hr style="margin:20px 0;">';
+		}
+
+		// Panel B — legacy / custom per-boat add-ons (collapsible)
+		$addons = get_post_meta($post->ID, '_bbc_addons', true);
+		if (!is_array($addons))
+			$addons = array();
+
+		echo '<details class="bbc-legacy-addons-details">';
+		echo '<summary style="cursor:pointer;font-weight:600;margin-bottom:12px;">' . esc_html__( 'Custom Add-ons (boat-specific)', 'boat-booking-core' ) . '</summary>';
+		echo '<p class="description">' . esc_html__( 'These add-ons apply only to this boat and are not shared globally.', 'boat-booking-core' ) . '</p>';
+		?>
+				<div class="bbc-addons-manager" id="bbc-addons-manager">
+					<p class="description"><?php _e('Create categorized add-ons (e.g. Catering, Wellness, Leisure) that guests can select during booking.', 'boat-booking-core'); ?></p>
+
+					<div id="bbc-addon-categories">
+						<?php if (!empty($addons)): ?>
+								<?php foreach ($addons as $cat_idx => $category): ?>
+										<div class="bbc-addon-category-block" data-cat-idx="<?php echo $cat_idx; ?>">
+											<div class="bbc-addon-cat-header">
+												<input type="text" name="bbc_addons[<?php echo $cat_idx; ?>][category]"
+													value="<?php echo esc_attr($category['category'] ?? ''); ?>"
+													placeholder="<?php _e('Category Name (e.g. Catering)', 'boat-booking-core'); ?>"
+													class="bbc-addon-cat-name">
+												<button type="button" class="button bbc-remove-category">&times; <?php _e('Remove', 'boat-booking-core'); ?></button>
+											</div>
+											<div class="bbc-addon-items">
+												<?php if (!empty($category['items'])): ?>
+														<?php foreach ($category['items'] as $item_idx => $item): ?>
+																<div class="bbc-addon-item-row" data-item-idx="<?php echo $item_idx; ?>">
+																	<div class="bbc-addon-item-fields">
+																		<input type="text" name="bbc_addons[<?php echo $cat_idx; ?>][items][<?php echo $item_idx; ?>][name]"
+																			value="<?php echo esc_attr($item['name'] ?? ''); ?>" placeholder="<?php _e('Item Name', 'boat-booking-core'); ?>" class="bbc-addon-name">
+																		<input type="text" name="bbc_addons[<?php echo $cat_idx; ?>][items][<?php echo $item_idx; ?>][description]"
+																			value="<?php echo esc_attr($item['description'] ?? ''); ?>" placeholder="<?php _e('Description (optional)', 'boat-booking-core'); ?>" class="bbc-addon-desc">
+																		<input type="number" step="0.01" name="bbc_addons[<?php echo $cat_idx; ?>][items][<?php echo $item_idx; ?>][price]"
+																			value="<?php echo esc_attr($item['price'] ?? ''); ?>" placeholder="<?php _e('Price', 'boat-booking-core'); ?>" class="bbc-addon-price">
+																		<select name="bbc_addons[<?php echo $cat_idx; ?>][items][<?php echo $item_idx; ?>][price_type]" class="bbc-addon-price-type">
+																			<option value="fixed" <?php selected($item['price_type'] ?? '', 'fixed'); ?>><?php _e('Fixed', 'boat-booking-core'); ?></option>
+																			<option value="per_person" <?php selected($item['price_type'] ?? '', 'per_person'); ?>><?php _e('Per Person', 'boat-booking-core'); ?></option>
+																			<option value="per_hour" <?php selected($item['price_type'] ?? '', 'per_hour'); ?>><?php _e('Per Hour', 'boat-booking-core'); ?></option>
+																			<option value="per_day" <?php selected($item['price_type'] ?? '', 'per_day'); ?>><?php _e('Per Day', 'boat-booking-core'); ?></option>
+																		</select>
+																		<select name="bbc_addons[<?php echo $cat_idx; ?>][items][<?php echo $item_idx; ?>][payment_mode]" class="bbc-addon-payment-mode">
+																			<option value="with_booking" <?php selected($item['payment_mode'] ?? '', 'with_booking'); ?>><?php _e('Pay with Booking', 'boat-booking-core'); ?></option>
+																			<option value="before_booking" <?php selected($item['payment_mode'] ?? '', 'before_booking'); ?>><?php _e('Show Before Payment', 'boat-booking-core'); ?></option>
+																			<option value="after_booking" <?php selected($item['payment_mode'] ?? '', 'after_booking'); ?>><?php _e('Pay After Booking', 'boat-booking-core'); ?></option>
+																		</select>
+																		<button type="button" class="button bbc-remove-item">&times;</button>
+																	</div>
+																</div>
+														<?php endforeach; ?>
+												<?php endif; ?>
+											</div>
+											<button type="button" class="button bbc-add-item" data-cat-idx="<?php echo $cat_idx; ?>"><?php _e('+ Add Item', 'boat-booking-core'); ?></button>
+										</div>
+								<?php endforeach; ?>
+						<?php endif; ?>
+					</div>
+
+					<button type="button" class="button button-primary" id="bbc-add-category"><?php _e('+ Add Category', 'boat-booking-core'); ?></button>
+				</div>
+
+				<style>
+					.bbc-addons-manager { margin-top: 10px; }
+					.bbc-addon-category-block { background: #f9f9f9; border: 1px solid #ddd; border-radius: 6px; padding: 14px; margin-bottom: 14px; }
+					.bbc-addon-cat-header { display: flex; gap: 10px; align-items: center; margin-bottom: 12px; }
+					.bbc-addon-cat-name { flex: 1; font-size: 14px; font-weight: 600; padding: 6px 10px; }
+					.bbc-addon-item-row { margin-bottom: 8px; }
+					.bbc-addon-item-fields { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+					.bbc-addon-item-fields input[type="text"] { flex: 2; min-width: 120px; }
+					.bbc-addon-item-fields input[type="number"] { width: 80px; }
+					.bbc-addon-item-fields select { width: 130px; }
+					.bbc-addon-item-fields .bbc-addon-desc { flex: 3; }
+					.bbc-addon-item-fields .bbc-addon-name { flex: 2; }
+					.bbc-addon-item-fields .bbc-remove-item { color: #b32d2e; border-color: #b32d2e; padding: 2px 8px; }
+					.bbc-remove-category { color: #b32d2e !important; border-color: #b32d2e !important; }
+					.bbc-add-item { margin-top: 6px; }
+					#bbc-add-category { margin-top: 10px; }
+				</style>
+
+				<script>
+				jQuery(function($) {
+					var catCounter = <?php echo !empty($addons) ? max(array_keys($addons)) + 1 : 0; ?>;
+
+					$('#bbc-add-category').on('click', function() {
+						var idx = catCounter++;
+						var html = '<div class="bbc-addon-category-block" data-cat-idx="' + idx + '">' +
+							'<div class="bbc-addon-cat-header">' +
+								'<input type="text" name="bbc_addons[' + idx + '][category]" placeholder="<?php _e('Category Name (e.g. Catering)', 'boat-booking-core'); ?>" class="bbc-addon-cat-name">' +
+								'<button type="button" class="button bbc-remove-category">&times; <?php _e('Remove', 'boat-booking-core'); ?></button>' +
+							'</div>' +
+							'<div class="bbc-addon-items"></div>' +
+							'<button type="button" class="button bbc-add-item" data-cat-idx="' + idx + '"><?php _e('+ Add Item', 'boat-booking-core'); ?></button>' +
+						'</div>';
+						$('#bbc-addon-categories').append(html);
+					});
+
+					$(document).on('click', '.bbc-add-item', function() {
+						var catIdx = $(this).data('cat-idx');
+						var container = $(this).siblings('.bbc-addon-items');
+						var itemIdx = container.children().length;
+						var prefix = 'bbc_addons[' + catIdx + '][items][' + itemIdx + ']';
+						var html = '<div class="bbc-addon-item-row" data-item-idx="' + itemIdx + '">' +
+							'<div class="bbc-addon-item-fields">' +
+								'<input type="text" name="' + prefix + '[name]" placeholder="<?php _e('Item Name', 'boat-booking-core'); ?>" class="bbc-addon-name">' +
+								'<input type="text" name="' + prefix + '[description]" placeholder="<?php _e('Description', 'boat-booking-core'); ?>" class="bbc-addon-desc">' +
+								'<input type="number" step="0.01" name="' + prefix + '[price]" placeholder="<?php _e('Price', 'boat-booking-core'); ?>" class="bbc-addon-price">' +
+								'<select name="' + prefix + '[price_type]" class="bbc-addon-price-type">' +
+									'<option value="fixed"><?php _e('Fixed', 'boat-booking-core'); ?></option>' +
+									'<option value="per_person"><?php _e('Per Person', 'boat-booking-core'); ?></option>' +
+									'<option value="per_hour"><?php _e('Per Hour', 'boat-booking-core'); ?></option>' +
+									'<option value="per_day"><?php _e('Per Day', 'boat-booking-core'); ?></option>' +
+								'</select>' +
+								'<select name="' + prefix + '[payment_mode]" class="bbc-addon-payment-mode">' +
+									'<option value="with_booking"><?php _e('Pay with Booking', 'boat-booking-core'); ?></option>' +
+									'<option value="before_booking"><?php _e('Show Before Payment', 'boat-booking-core'); ?></option>' +
+									'<option value="after_booking"><?php _e('Pay After Booking', 'boat-booking-core'); ?></option>' +
+								'</select>' +
+								'<button type="button" class="button bbc-remove-item">&times;</button>' +
+							'</div>' +
+						'</div>';
+						container.append(html);
+					});
+
+					$(document).on('click', '.bbc-remove-category', function() {
+						$(this).closest('.bbc-addon-category-block').remove();
+					});
+
+					$(document).on('click', '.bbc-remove-item', function() {
+						$(this).closest('.bbc-addon-item-row').remove();
+					});
+				});
+				</script>
+				</details><!-- .bbc-legacy-addons-details -->
+
+				<style>
+				.bbc-global-addon-selector { margin-bottom: 10px; }
+				.bbc-gcat-block { border: 1px solid #ddd; border-radius: 6px; margin-bottom: 10px; overflow: hidden; }
+				.bbc-gcat-toggle { display: flex; justify-content: space-between; align-items: center; width: 100%; padding: 10px 14px; background: #f5f7fa; border: none; font-size: 13px; font-weight: 600; text-transform: uppercase; color: #333; cursor: pointer; }
+				.bbc-gcat-toggle:hover { background: #eaf0f8; }
+				.bbc-gcat-items { padding: 4px 14px 10px; display: none; }
+				.bbc-gcat-items.open { display: block; }
+				.bbc-gitem-row { display: flex; align-items: center; gap: 10px; padding: 7px 0; border-bottom: 1px solid #f0f0f0; cursor: pointer; }
+				.bbc-gitem-row:last-child { border-bottom: none; }
+				.bbc-gitem-name { flex: 1; font-size: 13px; font-weight: 500; }
+				.bbc-gitem-desc { color: #888; font-size: 12px; }
+				.bbc-gitem-price { margin-left: auto; font-size: 13px; font-weight: 600; color: #0052a3; white-space: nowrap; }
+				.bbc-gitem-price small { font-weight: 400; color: #888; font-size: 11px; }
+				.bbc-legacy-addons-details { margin-top: 6px; }
+				</style>
+				<script>
+				jQuery(function($) {
+					$(document).on('click', '.bbc-gcat-toggle', function() {
+						$(this).next('.bbc-gcat-items').toggleClass('open');
+					});
+					$('.bbc-gcat-items').each(function() {
+						if ($(this).find('input:checked').length > 0) $(this).addClass('open');
+					});
+				});
+				</script>
+				<?php
+	}
+
 	public function render_pricing_box($post)
 	{
 		// Get current viewing month from URL or default to current
@@ -695,635 +894,635 @@ class MetaBoxes
 		$days = array('monday' => 'Monday', 'tuesday' => 'Tuesday', 'wednesday' => 'Wednesday', 'thursday' => 'Thursday', 'friday' => 'Friday', 'saturday' => 'Saturday', 'sunday' => 'Sunday');
 
 		?>
-		<div class="bbc-pricing-manager">
-			<div class="bbc-month-selector-bar">
-				<label>Configuring Month:</label>
-				<select
-					onchange="window.location.href = window.location.pathname + window.location.search.replace(/&bbc_month=[^&]+/, '') + '&bbc_month=' + this.value;">
-					<?php foreach ($months as $m_key => $m_label): ?>
-						<option value="<?php echo esc_attr($m_key); ?>" <?php selected($current_month, $m_key); ?>>
-							<?php echo esc_html($m_label); ?>
-						</option>
-					<?php endforeach; ?>
-				</select>
-				<span class="description">Select a month to configure pricing.</span>
-			</div>
+				<div class="bbc-pricing-manager">
+					<div class="bbc-month-selector-bar">
+						<label>Configuring Month:</label>
+						<select
+							onchange="window.location.href = window.location.pathname + window.location.search.replace(/&bbc_month=[^&]+/, '') + '&bbc_month=' + this.value;">
+							<?php foreach ($months as $m_key => $m_label): ?>
+									<option value="<?php echo esc_attr($m_key); ?>" <?php selected($current_month, $m_key); ?>>
+										<?php echo esc_html($m_label); ?>
+									</option>
+							<?php endforeach; ?>
+						</select>
+						<span class="description">Select a month to configure pricing.</span>
+					</div>
 
-			<input type="hidden" name="bbc_editing_month" value="<?php echo esc_attr($current_month); ?>">
+					<input type="hidden" name="bbc_editing_month" value="<?php echo esc_attr($current_month); ?>">
 
-			<div class="bbc-pricing-tabs">
-				<a href="#tab-hourly" class="bbc-tab-link active">Hourly Pricing</a>
-				<a href="#tab-daily" class="bbc-tab-link">Daily Pricing</a>
-				<a href="#tab-weekly" class="bbc-tab-link">Weekly Pricing</a>
-				<a href="#tab-hours" class="bbc-tab-link">Operating Hours</a>
-			</div>
+					<div class="bbc-pricing-tabs">
+						<a href="#tab-hourly" class="bbc-tab-link active">Hourly Pricing</a>
+						<a href="#tab-daily" class="bbc-tab-link">Daily Pricing</a>
+						<a href="#tab-weekly" class="bbc-tab-link">Weekly Pricing</a>
+						<a href="#tab-hours" class="bbc-tab-link">Operating Hours</a>
+					</div>
 
-			<!-- HOURLY TAB -->
-			<div id="tab-hourly" class="bbc-tab-content active">
-				<h3 class="bbc-section-header">Hourly Rates Configuration</h3>
-				<p class="description">Configure the standard weekday rates for
-					<strong><?php echo esc_html($month_label); ?></strong>. These recur every week for this month.
-				</p>
+					<!-- HOURLY TAB -->
+					<div id="tab-hourly" class="bbc-tab-content active">
+						<h3 class="bbc-section-header">Hourly Rates Configuration</h3>
+						<p class="description">Configure the standard weekday rates for
+							<strong><?php echo esc_html($month_label); ?></strong>. These recur every week for this month.
+						</p>
 
-				<div class="bbc-days-grid">
-					<?php foreach ($days as $day_key => $day_label):
-						$day_data = isset($current_hourly[$day_key]) && is_array($current_hourly[$day_key]) ? $current_hourly[$day_key] : array('enabled' => true, 'slots' => array(0 => array('duration' => '4', 'price' => '')));
-						$slots = isset($day_data['slots']) && is_array($day_data['slots']) ? $day_data['slots'] : array(0 => array('duration' => '4', 'price' => ''));
-						?>
-						<div class="bbc-day-card" data-day="<?php echo esc_attr($day_key); ?>">
-							<h5><input type="checkbox" name="bbc_hourly_pricing[<?php echo esc_attr($day_key); ?>][enabled]"
-									value="1" <?php checked(!empty($day_data['enabled'])); ?>> <?php echo esc_html($day_label); ?>
-							</h5>
-							<div class="bbc-slots-container">
-								<?php foreach ($slots as $slot_index => $slot): ?>
-									<div class="bbc-slot-row">
-										<select
-											name="bbc_hourly_pricing[<?php echo esc_attr($day_key); ?>][slots][<?php echo intval($slot_index); ?>][duration]">
-											<option value="2" <?php selected(isset($slot['duration']) ? $slot['duration'] : '4', '2'); ?>>2 Hours</option>
-											<option value="3" <?php selected(isset($slot['duration']) ? $slot['duration'] : '4', '3'); ?>>3 Hours</option>
-											<option value="4" <?php selected(isset($slot['duration']) ? $slot['duration'] : '4', '4'); ?>>4 Hours</option>
-											<option value="5" <?php selected(isset($slot['duration']) ? $slot['duration'] : '4', '5'); ?>>5 Hours</option>
-											<option value="6" <?php selected(isset($slot['duration']) ? $slot['duration'] : '4', '6'); ?>>6 Hours</option>
-											<option value="7" <?php selected(isset($slot['duration']) ? $slot['duration'] : '4', '7'); ?>>7 Hours</option>
-											<option value="8" <?php selected(isset($slot['duration']) ? $slot['duration'] : '4', '8'); ?>>8 Hours</option>
-											<option value="morning_half" <?php selected(isset($slot['duration']) ? $slot['duration'] : '4', 'morning_half'); ?>>Morning Half Day</option>
-											<option value="evening_half" <?php selected(isset($slot['duration']) ? $slot['duration'] : '4', 'evening_half'); ?>>Evening Half Day</option>
-										</select>
-										<input type="number"
-											name="bbc_hourly_pricing[<?php echo esc_attr($day_key); ?>][slots][<?php echo intval($slot_index); ?>][price]"
-											value="<?php echo esc_attr(isset($slot['price']) ? $slot['price'] : ''); ?>"
-											placeholder="Price ($)">
-										<button type="button" class="bbc-remove-slot" onclick="bbcRemoveSlot(this)">x</button>
+						<div class="bbc-days-grid">
+							<?php foreach ($days as $day_key => $day_label):
+								$day_data = isset($current_hourly[$day_key]) && is_array($current_hourly[$day_key]) ? $current_hourly[$day_key] : array('enabled' => true, 'slots' => array(0 => array('duration' => '4', 'price' => '')));
+								$slots = isset($day_data['slots']) && is_array($day_data['slots']) ? $day_data['slots'] : array(0 => array('duration' => '4', 'price' => ''));
+								?>
+									<div class="bbc-day-card" data-day="<?php echo esc_attr($day_key); ?>">
+										<h5><input type="checkbox" name="bbc_hourly_pricing[<?php echo esc_attr($day_key); ?>][enabled]"
+												value="1" <?php checked(!empty($day_data['enabled'])); ?>> <?php echo esc_html($day_label); ?>
+										</h5>
+										<div class="bbc-slots-container">
+											<?php foreach ($slots as $slot_index => $slot): ?>
+													<div class="bbc-slot-row">
+														<select
+															name="bbc_hourly_pricing[<?php echo esc_attr($day_key); ?>][slots][<?php echo intval($slot_index); ?>][duration]">
+															<option value="2" <?php selected(isset($slot['duration']) ? $slot['duration'] : '4', '2'); ?>>2 Hours</option>
+															<option value="3" <?php selected(isset($slot['duration']) ? $slot['duration'] : '4', '3'); ?>>3 Hours</option>
+															<option value="4" <?php selected(isset($slot['duration']) ? $slot['duration'] : '4', '4'); ?>>4 Hours</option>
+															<option value="5" <?php selected(isset($slot['duration']) ? $slot['duration'] : '4', '5'); ?>>5 Hours</option>
+															<option value="6" <?php selected(isset($slot['duration']) ? $slot['duration'] : '4', '6'); ?>>6 Hours</option>
+															<option value="7" <?php selected(isset($slot['duration']) ? $slot['duration'] : '4', '7'); ?>>7 Hours</option>
+															<option value="8" <?php selected(isset($slot['duration']) ? $slot['duration'] : '4', '8'); ?>>8 Hours</option>
+															<option value="morning_half" <?php selected(isset($slot['duration']) ? $slot['duration'] : '4', 'morning_half'); ?>>Morning Half Day</option>
+															<option value="evening_half" <?php selected(isset($slot['duration']) ? $slot['duration'] : '4', 'evening_half'); ?>>Evening Half Day</option>
+														</select>
+														<input type="number"
+															name="bbc_hourly_pricing[<?php echo esc_attr($day_key); ?>][slots][<?php echo intval($slot_index); ?>][price]"
+															value="<?php echo esc_attr(isset($slot['price']) ? $slot['price'] : ''); ?>"
+															placeholder="Price ($)">
+														<button type="button" class="bbc-remove-slot" onclick="bbcRemoveSlot(this)">x</button>
+													</div>
+											<?php endforeach; ?>
+										</div>
+										<button type="button" class="bbc-add-slot-btn"
+											onclick="bbcAddSlot('<?php echo esc_attr($day_key); ?>')">+ Add Slot</button>
 									</div>
-								<?php endforeach; ?>
-							</div>
-							<button type="button" class="bbc-add-slot-btn"
-								onclick="bbcAddSlot('<?php echo esc_attr($day_key); ?>')">+ Add Slot</button>
+							<?php endforeach; ?>
 						</div>
-					<?php endforeach; ?>
-				</div>
-			</div>
+					</div>
 
-			<!-- WEEKLY TAB -->
-			<div id="tab-weekly" class="bbc-tab-content">
-				<h3 class="bbc-section-header">Weekly Rates Configuration</h3>
-				<p class="description">Set multi-week discounts for <strong><?php echo esc_html($month_label); ?></strong>.
-				</p>
-				<div class="bbc-admin-grid">
-					<?php
-					$w_vals = is_array($current_weekly) ? $current_weekly : array('1' => $current_weekly);
-					?>
-					<div class="bbc-field">
-						<label>1 Week</label>
-						<input type="number" step="0.01" name="bbc_weekly_pricing[1]"
-							value="<?php echo esc_attr(isset($w_vals[1]) ? $w_vals[1] : (isset($w_vals['1']) ? $w_vals['1'] : '')); ?>"
-							placeholder="Price ($)">
+					<!-- WEEKLY TAB -->
+					<div id="tab-weekly" class="bbc-tab-content">
+						<h3 class="bbc-section-header">Weekly Rates Configuration</h3>
+						<p class="description">Set multi-week discounts for <strong><?php echo esc_html($month_label); ?></strong>.
+						</p>
+						<div class="bbc-admin-grid">
+							<?php
+							$w_vals = is_array($current_weekly) ? $current_weekly : array('1' => $current_weekly);
+							?>
+							<div class="bbc-field">
+								<label>1 Week</label>
+								<input type="number" step="0.01" name="bbc_weekly_pricing[1]"
+									value="<?php echo esc_attr(isset($w_vals[1]) ? $w_vals[1] : (isset($w_vals['1']) ? $w_vals['1'] : '')); ?>"
+									placeholder="Price ($)">
+							</div>
+							<div class="bbc-field">
+								<label>2 Weeks</label>
+								<input type="number" step="0.01" name="bbc_weekly_pricing[2]"
+									value="<?php echo esc_attr(isset($w_vals[2]) ? $w_vals[2] : ''); ?>" placeholder="Price ($)">
+							</div>
+							<div class="bbc-field">
+								<label>3 Weeks</label>
+								<input type="number" step="0.01" name="bbc_weekly_pricing[3]"
+									value="<?php echo esc_attr(isset($w_vals[3]) ? $w_vals[3] : ''); ?>" placeholder="Price ($)">
+							</div>
+							<div class="bbc-field">
+								<label>4 Weeks</label>
+								<input type="number" step="0.01" name="bbc_weekly_pricing[4]"
+									value="<?php echo esc_attr(isset($w_vals[4]) ? $w_vals[4] : ''); ?>" placeholder="Price ($)">
+							</div>
+							<div class="bbc-field"></div>
+						</div>
 					</div>
-					<div class="bbc-field">
-						<label>2 Weeks</label>
-						<input type="number" step="0.01" name="bbc_weekly_pricing[2]"
-							value="<?php echo esc_attr(isset($w_vals[2]) ? $w_vals[2] : ''); ?>" placeholder="Price ($)">
-					</div>
-					<div class="bbc-field">
-						<label>3 Weeks</label>
-						<input type="number" step="0.01" name="bbc_weekly_pricing[3]"
-							value="<?php echo esc_attr(isset($w_vals[3]) ? $w_vals[3] : ''); ?>" placeholder="Price ($)">
-					</div>
-					<div class="bbc-field">
-						<label>4 Weeks</label>
-						<input type="number" step="0.01" name="bbc_weekly_pricing[4]"
-							value="<?php echo esc_attr(isset($w_vals[4]) ? $w_vals[4] : ''); ?>" placeholder="Price ($)">
-					</div>
-					<div class="bbc-field"></div>
-				</div>
-			</div>
 
-			<!-- DAILY TAB -->
-			<div id="tab-daily" class="bbc-tab-content">
-				<p class="description">Set specific daily rates for <strong><?php echo esc_html($month_label); ?></strong>.</p>
-				<div class="bbc-calendar-grid">
-					<?php
-					$days_in_month = date('t', $month_ts);
-					$start_dow = date('w', strtotime($current_month . '-01'));
-					$day_names = array('Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat');
-					?>
-					<div class="bbc-cal-header-row">
-						<?php foreach ($day_names as $dn)
-							echo "<div>$dn</div>"; ?>
-					</div>
-					<div class="bbc-cal-body">
-						<?php
-						for ($i = 0; $i < $start_dow; $i++)
-							echo '<div class="bbc-cal-cell empty"></div>';
-						for ($d = 1; $d <= $days_in_month; $d++) {
-							$date_str = $current_month . '-' . str_pad($d, 2, '0', STR_PAD_LEFT);
-							$day_val = isset($current_daily[$date_str]) ? $current_daily[$date_str] : '';
-							echo '<div class="bbc-cal-cell">';
-							echo '<span class="day-num">' . $d . '</span>';
-							echo '<input type="number" name="bbc_daily_pricing[' . $date_str . ']" value="' . esc_attr($day_val) . '" placeholder="Price">';
-							echo '</div>';
-						}
-						?>
-					</div>
-				</div>
-			</div>
-
-			<!-- OPERATING HOURS TAB -->
-			<div id="tab-hours" class="bbc-tab-content">
-				<h3 style="margin-top:0; font-size:16px;">Operating Hours Configuration</h3>
-				<p class="description">Set operating hours (global).</p>
-				<div class="bbc-days-grid">
-					<?php foreach ($days as $day_key => $day_label):
-						$day_hours = isset($opening_hours[$day_key]) && is_array($opening_hours[$day_key]) ? $opening_hours[$day_key] : array('enabled' => true, 'open' => '07:00', 'close' => '20:00');
-						?>
-						<div class="bbc-day-card">
-							<h5><input type="checkbox" name="bbc_opening_hours[<?php echo esc_attr($day_key); ?>][enabled]"
-									value="1" <?php checked(!empty($day_hours['enabled'])); ?>> <?php echo esc_html($day_label); ?>
-							</h5>
-							<div class="bbc-hours-row">
-								<input type="time" name="bbc_opening_hours[<?php echo esc_attr($day_key); ?>][open]"
-									value="<?php echo esc_attr($day_hours['open']); ?>">
-								<span>to</span>
-								<input type="time" name="bbc_opening_hours[<?php echo esc_attr($day_key); ?>][close]"
-									value="<?php echo esc_attr($day_hours['close']); ?>">
+					<!-- DAILY TAB -->
+					<div id="tab-daily" class="bbc-tab-content">
+						<p class="description">Set specific daily rates for <strong><?php echo esc_html($month_label); ?></strong>.</p>
+						<div class="bbc-calendar-grid">
+							<?php
+							$days_in_month = date('t', $month_ts);
+							$start_dow = date('w', strtotime($current_month . '-01'));
+							$day_names = array('Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat');
+							?>
+							<div class="bbc-cal-header-row">
+								<?php foreach ($day_names as $dn)
+									echo "<div>$dn</div>"; ?>
+							</div>
+							<div class="bbc-cal-body">
+								<?php
+								for ($i = 0; $i < $start_dow; $i++)
+									echo '<div class="bbc-cal-cell empty"></div>';
+								for ($d = 1; $d <= $days_in_month; $d++) {
+									$date_str = $current_month . '-' . str_pad($d, 2, '0', STR_PAD_LEFT);
+									$day_val = isset($current_daily[$date_str]) ? $current_daily[$date_str] : '';
+									echo '<div class="bbc-cal-cell">';
+									echo '<span class="day-num">' . $d . '</span>';
+									echo '<input type="number" name="bbc_daily_pricing[' . $date_str . ']" value="' . esc_attr($day_val) . '" placeholder="Price">';
+									echo '</div>';
+								}
+								?>
 							</div>
 						</div>
-					<?php endforeach; ?>
+					</div>
+
+					<!-- OPERATING HOURS TAB -->
+					<div id="tab-hours" class="bbc-tab-content">
+						<h3 style="margin-top:0; font-size:16px;">Operating Hours Configuration</h3>
+						<p class="description">Set operating hours (global).</p>
+						<div class="bbc-days-grid">
+							<?php foreach ($days as $day_key => $day_label):
+								$day_hours = isset($opening_hours[$day_key]) && is_array($opening_hours[$day_key]) ? $opening_hours[$day_key] : array('enabled' => true, 'open' => '07:00', 'close' => '20:00');
+								?>
+									<div class="bbc-day-card">
+										<h5><input type="checkbox" name="bbc_opening_hours[<?php echo esc_attr($day_key); ?>][enabled]"
+												value="1" <?php checked(!empty($day_hours['enabled'])); ?>> <?php echo esc_html($day_label); ?>
+										</h5>
+										<div class="bbc-hours-row">
+											<input type="time" name="bbc_opening_hours[<?php echo esc_attr($day_key); ?>][open]"
+												value="<?php echo esc_attr($day_hours['open']); ?>">
+											<span>to</span>
+											<input type="time" name="bbc_opening_hours[<?php echo esc_attr($day_key); ?>][close]"
+												value="<?php echo esc_attr($day_hours['close']); ?>">
+										</div>
+									</div>
+							<?php endforeach; ?>
+						</div>
+					</div>
 				</div>
-			</div>
-		</div>
 
-		<script>
-			jQuery(document).ready(function ($) {
-				$('.bbc-tab-link').on('click', function (e) {
-					e.preventDefault();
-					$('.bbc-tab-link').removeClass('active');
-					$(this).addClass('active');
-					$('.bbc-tab-content').removeClass('active');
-					$($(this).attr('href')).addClass('active');
-				});
-			});
+				<script>
+					jQuery(document).ready(function ($) {
+						$('.bbc-tab-link').on('click', function (e) {
+							e.preventDefault();
+							$('.bbc-tab-link').removeClass('active');
+							$(this).addClass('active');
+							$('.bbc-tab-content').removeClass('active');
+							$($(this).attr('href')).addClass('active');
+						});
+					});
 
-			function bbcAddSlot(dayKey) {
-				var container = document.querySelector('[data-day="' + dayKey + '"] .bbc-slots-container');
-				if (!container) return;
-				var slotCount = container.querySelectorAll('.bbc-slot-row').length;
-				var html = '<div class="bbc-slot-row">' +
-					'<select name="bbc_hourly_pricing[' + dayKey + '][slots][' + slotCount + '][duration]">' +
-					'<option value="2">2 Hours</option>' +
-					'<option value="3">3 Hours</option>' +
-					'<option value="4" selected>4 Hours</option>' +
-					'<option value="5">5 Hours</option>' +
-					'<option value="6">6 Hours</option>' +
-					'<option value="7">7 Hours</option>' +
-					'<option value="8">8 Hours</option>' +
-					'<option value="morning_half">Morning Half Day</option>' +
-					'<option value="evening_half">Evening Half Day</option>' +
-					'</select>' +
-					'<input type="number" name="bbc_hourly_pricing[' + dayKey + '][slots][' + slotCount + '][price]" value="" placeholder="Price ($)">' +
-					'<button type="button" class="bbc-remove-slot" onclick="bbcRemoveSlot(this)">x</button>' +
-					'</div>';
-				container.insertAdjacentHTML('beforeend', html);
-			}
-			function bbcRemoveSlot(btn) {
-				btn.parentElement.remove();
-			}
-		</script>
-		<style>
-			/* Main Container - "Less Gutenberg" */
-			.bbc-pricing-manager {
-				background: #fff;
-				border: 1px solid #c3c4c7;
-				border-radius: 4px;
-				padding: 20px;
-				box-shadow: 0 1px 1px rgba(0, 0, 0, 0.04);
-				max-width: 100%;
-				box-sizing: border-box;
-			}
+					function bbcAddSlot(dayKey) {
+						var container = document.querySelector('[data-day="' + dayKey + '"] .bbc-slots-container');
+						if (!container) return;
+						var slotCount = container.querySelectorAll('.bbc-slot-row').length;
+						var html = '<div class="bbc-slot-row">' +
+							'<select name="bbc_hourly_pricing[' + dayKey + '][slots][' + slotCount + '][duration]">' +
+							'<option value="2">2 Hours</option>' +
+							'<option value="3">3 Hours</option>' +
+							'<option value="4" selected>4 Hours</option>' +
+							'<option value="5">5 Hours</option>' +
+							'<option value="6">6 Hours</option>' +
+							'<option value="7">7 Hours</option>' +
+							'<option value="8">8 Hours</option>' +
+							'<option value="morning_half">Morning Half Day</option>' +
+							'<option value="evening_half">Evening Half Day</option>' +
+							'</select>' +
+							'<input type="number" name="bbc_hourly_pricing[' + dayKey + '][slots][' + slotCount + '][price]" value="" placeholder="Price ($)">' +
+							'<button type="button" class="bbc-remove-slot" onclick="bbcRemoveSlot(this)">x</button>' +
+							'</div>';
+						container.insertAdjacentHTML('beforeend', html);
+					}
+					function bbcRemoveSlot(btn) {
+						btn.parentElement.remove();
+					}
+				</script>
+				<style>
+					/* Main Container - "Less Gutenberg" */
+					.bbc-pricing-manager {
+						background: #fff;
+						border: 1px solid #c3c4c7;
+						border-radius: 4px;
+						padding: 20px;
+						box-shadow: 0 1px 1px rgba(0, 0, 0, 0.04);
+						max-width: 100%;
+						box-sizing: border-box;
+					}
 
-			/* Month Selector - More Visible */
-			.bbc-month-selector-bar {
-				background: #f0f0f1;
-				padding: 20px;
-				border-radius: 6px;
-				margin-bottom: 25px;
-				border: 1px solid #dcdcde;
-				display: flex;
-				align-items: center;
-				gap: 15px;
-			}
+					/* Month Selector - More Visible */
+					.bbc-month-selector-bar {
+						background: #f0f0f1;
+						padding: 20px;
+						border-radius: 6px;
+						margin-bottom: 25px;
+						border: 1px solid #dcdcde;
+						display: flex;
+						align-items: center;
+						gap: 15px;
+					}
 
-			.bbc-month-selector-bar label {
-				font-weight: 700;
-				font-size: 15px;
-				color: #1d2327;
-			}
+					.bbc-month-selector-bar label {
+						font-weight: 700;
+						font-size: 15px;
+						color: #1d2327;
+					}
 
-			.bbc-month-selector-bar select {
-				font-size: 15px;
-				padding: 6px 30px 6px 12px;
-				min-width: 220px;
-				border: 1px solid #8c8f94;
-				border-radius: 4px;
-				height: auto;
-				line-height: 1.5;
-			}
+					.bbc-month-selector-bar select {
+						font-size: 15px;
+						padding: 6px 30px 6px 12px;
+						min-width: 220px;
+						border: 1px solid #8c8f94;
+						border-radius: 4px;
+						height: auto;
+						line-height: 1.5;
+					}
 
-			.bbc-month-selector-bar .description {
-				font-style: italic;
-				color: #646970;
-			}
+					.bbc-month-selector-bar .description {
+						font-style: italic;
+						color: #646970;
+					}
 
-			/* Tabs - Button Style */
-			.bbc-pricing-tabs {
-				display: flex;
-				gap: 10px;
-				margin-bottom: 20px;
-				border-bottom: 1px solid #c3c4c7;
-				padding-bottom: 0;
-			}
+					/* Tabs - Button Style */
+					.bbc-pricing-tabs {
+						display: flex;
+						gap: 10px;
+						margin-bottom: 20px;
+						border-bottom: 1px solid #c3c4c7;
+						padding-bottom: 0;
+					}
 
-			.bbc-tab-link {
-				display: inline-block;
-				text-decoration: none;
-				padding: 12px 24px;
-				border: 1px solid transparent;
-				border-bottom: none;
-				background: #f6f7f7;
-				color: #50575e;
-				font-weight: 600;
-				font-size: 14px;
-				border-radius: 4px 4px 0 0;
-				transition: all 0.2s ease;
-				margin-bottom: -1px;
-			}
+					.bbc-tab-link {
+						display: inline-block;
+						text-decoration: none;
+						padding: 12px 24px;
+						border: 1px solid transparent;
+						border-bottom: none;
+						background: #f6f7f7;
+						color: #50575e;
+						font-weight: 600;
+						font-size: 14px;
+						border-radius: 4px 4px 0 0;
+						transition: all 0.2s ease;
+						margin-bottom: -1px;
+					}
 
-			.bbc-tab-link:hover {
-				background: #fff;
-				color: #2271b1;
-				border-color: #dcdcde;
-				border-bottom-color: #fff;
-			}
+					.bbc-tab-link:hover {
+						background: #fff;
+						color: #2271b1;
+						border-color: #dcdcde;
+						border-bottom-color: #fff;
+					}
 
-			.bbc-tab-link {
-				display: inline-block;
-				text-decoration: none;
-				padding: 12px 20px;
-				margin-right: 5px;
-				border: 1px solid #c3c4c7;
-				background: #f6f7f7;
-				color: #2271b1;
-				font-weight: 700;
-				font-size: 13px;
-				border-radius: 6px;
-				transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
-				box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
-			}
+					.bbc-tab-link {
+						display: inline-block;
+						text-decoration: none;
+						padding: 12px 20px;
+						margin-right: 5px;
+						border: 1px solid #c3c4c7;
+						background: #f6f7f7;
+						color: #2271b1;
+						font-weight: 700;
+						font-size: 13px;
+						border-radius: 6px;
+						transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+						box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+					}
 
-			.bbc-tab-link:hover {
-				background: #fff;
-				border-color: #2271b1;
-				transform: translateY(-1px);
-				box-shadow: 0 3px 6px rgba(0, 0, 0, 0.1);
-			}
+					.bbc-tab-link:hover {
+						background: #fff;
+						border-color: #2271b1;
+						transform: translateY(-1px);
+						box-shadow: 0 3px 6px rgba(0, 0, 0, 0.1);
+					}
 
-			.bbc-tab-link.active {
-				background: #2271b1;
-				border-color: #2271b1;
-				color: #fff;
-				box-shadow: 0 4px 12px rgba(34, 113, 177, 0.3);
-			}
+					.bbc-tab-link.active {
+						background: #2271b1;
+						border-color: #2271b1;
+						color: #fff;
+						box-shadow: 0 4px 12px rgba(34, 113, 177, 0.3);
+					}
 
-			/* Common Grids */
-			.bbc-days-grid {
-				display: grid;
-				grid-template-columns: repeat(5, 1fr);
-				gap: 12px;
-				max-width: 100%;
-			}
+					/* Common Grids */
+					.bbc-days-grid {
+						display: grid;
+						grid-template-columns: repeat(5, 1fr);
+						gap: 12px;
+						max-width: 100%;
+					}
 
-			.bbc-day-card {
-				background: #fff;
-				border: 1px solid #dcdcde;
-				border-radius: 8px;
-				padding: 12px;
-				box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
-				min-width: 0;
-				/* Prevent stretching */
-			}
+					.bbc-day-card {
+						background: #fff;
+						border: 1px solid #dcdcde;
+						border-radius: 8px;
+						padding: 12px;
+						box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+						min-width: 0;
+						/* Prevent stretching */
+					}
 
-			.bbc-day-card h5 {
-				margin: 0 0 10px 0;
-				padding-bottom: 6px;
-				border-bottom: 1px solid #f0f0f1;
-				font-size: 13px;
-				color: #1d2327;
-				font-weight: 700;
-				display: flex;
-				align-items: center;
-				gap: 6px;
-			}
+					.bbc-day-card h5 {
+						margin: 0 0 10px 0;
+						padding-bottom: 6px;
+						border-bottom: 1px solid #f0f0f1;
+						font-size: 13px;
+						color: #1d2327;
+						font-weight: 700;
+						display: flex;
+						align-items: center;
+						gap: 6px;
+					}
 
-			/* Hourly Slots - Very Compact */
-			.bbc-slot-row {
-				display: flex;
-				align-items: center;
-				gap: 5px;
-				margin-bottom: 8px;
-				background: #f9f9f9;
-				padding: 4px 6px;
-				border-radius: 4px;
-				border: 1px solid #f0f0f1;
-			}
+					/* Hourly Slots - Very Compact */
+					.bbc-slot-row {
+						display: flex;
+						align-items: center;
+						gap: 5px;
+						margin-bottom: 8px;
+						background: #f9f9f9;
+						padding: 4px 6px;
+						border-radius: 4px;
+						border: 1px solid #f0f0f1;
+					}
 
-			.bbc-slot-row select {
-				flex: 1.5;
-				min-width: 0;
-				font-size: 12px;
-				padding: 2px 4px !important;
-				height: 28px !important;
-			}
+					.bbc-slot-row select {
+						flex: 1.5;
+						min-width: 0;
+						font-size: 12px;
+						padding: 2px 4px !important;
+						height: 28px !important;
+					}
 
-			.bbc-slot-row input {
-				flex: 1;
-				min-width: 0;
-				font-size: 12px;
-				padding: 2px 4px !important;
-				height: 28px !important;
-				text-align: right;
-			}
+					.bbc-slot-row input {
+						flex: 1;
+						min-width: 0;
+						font-size: 12px;
+						padding: 2px 4px !important;
+						height: 28px !important;
+						text-align: right;
+					}
 
-			.bbc-remove-slot {
-				flex-shrink: 0;
-				background: #d63638;
-				color: #fff;
-				border: none;
-				border-radius: 3px;
-				width: 24px;
-				height: 24px;
-				cursor: pointer;
-				font-size: 16px;
-				line-height: 1;
-				display: flex;
-				align-items: center;
-				justify-content: center;
-			}
+					.bbc-remove-slot {
+						flex-shrink: 0;
+						background: #d63638;
+						color: #fff;
+						border: none;
+						border-radius: 3px;
+						width: 24px;
+						height: 24px;
+						cursor: pointer;
+						font-size: 16px;
+						line-height: 1;
+						display: flex;
+						align-items: center;
+						justify-content: center;
+					}
 
-			.bbc-remove-slot:hover {
-				background: #b32d2e;
-			}
+					.bbc-remove-slot:hover {
+						background: #b32d2e;
+					}
 
-			.bbc-add-slot-btn {
-				width: 100%;
-				padding: 8px;
-				margin-top: 5px;
-				background: #f0f0f1;
-				border: 1px solid #8c8f94;
-				color: #2271b1;
-				border-radius: 4px;
-				cursor: pointer;
-				font-size: 13px;
-				font-weight: 500;
-			}
+					.bbc-add-slot-btn {
+						width: 100%;
+						padding: 8px;
+						margin-top: 5px;
+						background: #f0f0f1;
+						border: 1px solid #8c8f94;
+						color: #2271b1;
+						border-radius: 4px;
+						cursor: pointer;
+						font-size: 13px;
+						font-weight: 500;
+					}
 
-			.bbc-add-slot-btn:hover {
-				background: #f6f7f7;
-				border-color: #2271b1;
-			}
+					.bbc-add-slot-btn:hover {
+						background: #f6f7f7;
+						border-color: #2271b1;
+					}
 
-			/* Weekly Grid - Highlighted Section */
-			.bbc-weekly-section {
-				margin-top: 30px !important;
-				background: #f0f6fc !important;
-				border: 1px solid #cce5ff !important;
-				border-radius: 6px;
-				padding: 20px !important;
-			}
+					/* Weekly Grid - Highlighted Section */
+					.bbc-weekly-section {
+						margin-top: 30px !important;
+						background: #f0f6fc !important;
+						border: 1px solid #cce5ff !important;
+						border-radius: 6px;
+						padding: 20px !important;
+					}
 
-			.bbc-weekly-section h4 {
-				margin-top: 0;
-				color: #1d2327;
-				font-size: 16px;
-				border-bottom: 1px solid #dcebf7;
-				padding-bottom: 10px;
-				margin-bottom: 15px;
-			}
+					.bbc-weekly-section h4 {
+						margin-top: 0;
+						color: #1d2327;
+						font-size: 16px;
+						border-bottom: 1px solid #dcebf7;
+						padding-bottom: 10px;
+						margin-bottom: 15px;
+					}
 
-			.bbc-weekly-grid {
-				display: grid;
-				grid-template-columns: repeat(5, 1fr);
-				/* 5 columns as requested */
-				gap: 20px;
-			}
+					.bbc-weekly-grid {
+						display: grid;
+						grid-template-columns: repeat(5, 1fr);
+						/* 5 columns as requested */
+						gap: 20px;
+					}
 
-			#tab-weekly {
-				background: #f8fafc;
-				padding: 20px;
-				border-radius: 8px;
-				border: 1px solid #e2e8f0;
-			}
+					#tab-weekly {
+						background: #f8fafc;
+						padding: 20px;
+						border-radius: 8px;
+						border: 1px solid #e2e8f0;
+					}
 
-			.bbc-weekly-grid .bbc-field {
-				background: #fff;
-				padding: 12px;
-				border: 1px solid #dcdcde;
-				border-radius: 6px;
-				box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
-			}
+					.bbc-weekly-grid .bbc-field {
+						background: #fff;
+						padding: 12px;
+						border: 1px solid #dcdcde;
+						border-radius: 6px;
+						box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+					}
 
-			.bbc-weekly-grid label {
-				font-weight: 700;
-				margin-bottom: 8px;
-				display: block;
-				color: #1e293b;
-				font-size: 13px;
-			}
+					.bbc-weekly-grid label {
+						font-weight: 700;
+						margin-bottom: 8px;
+						display: block;
+						color: #1e293b;
+						font-size: 13px;
+					}
 
-			/* Daily Calendar - Distinct Section */
-			.bbc-calendar-grid {
-				margin-top: 20px;
-				border: 1px solid #c3c4c7;
-				border-radius: 4px;
-				overflow: hidden;
-			}
+					/* Daily Calendar - Distinct Section */
+					.bbc-calendar-grid {
+						margin-top: 20px;
+						border: 1px solid #c3c4c7;
+						border-radius: 4px;
+						overflow: hidden;
+					}
 
-			.bbc-cal-header-row {
-				display: grid;
-				grid-template-columns: repeat(7, 1fr);
-				background: #f0f0f1;
-				border-bottom: 1px solid #c3c4c7;
-			}
+					.bbc-cal-header-row {
+						display: grid;
+						grid-template-columns: repeat(7, 1fr);
+						background: #f0f0f1;
+						border-bottom: 1px solid #c3c4c7;
+					}
 
-			.bbc-cal-header-row div {
-				padding: 12px;
-				text-align: center;
-				font-weight: 700;
-				border-right: 1px solid #dcdcde;
-				color: #1d2327;
-			}
+					.bbc-cal-header-row div {
+						padding: 12px;
+						text-align: center;
+						font-weight: 700;
+						border-right: 1px solid #dcdcde;
+						color: #1d2327;
+					}
 
-			.bbc-cal-header-row div:last-child {
-				border-right: none;
-			}
+					.bbc-cal-header-row div:last-child {
+						border-right: none;
+					}
 
-			.bbc-cal-body {
-				display: grid;
-				grid-template-columns: repeat(7, 1fr);
-				background: #fff;
-			}
+					.bbc-cal-body {
+						display: grid;
+						grid-template-columns: repeat(7, 1fr);
+						background: #fff;
+					}
 
-			.bbc-cal-cell {
-				border-right: 1px solid #eee;
-				border-bottom: 1px solid #eee;
-				padding: 12px;
-				min-height: 80px;
-				display: flex;
-				flex-direction: row;
-				/* Date and Price on same line */
-				align-items: center;
-				justify-content: space-between;
-				gap: 10px;
-			}
+					.bbc-cal-cell {
+						border-right: 1px solid #eee;
+						border-bottom: 1px solid #eee;
+						padding: 12px;
+						min-height: 80px;
+						display: flex;
+						flex-direction: row;
+						/* Date and Price on same line */
+						align-items: center;
+						justify-content: space-between;
+						gap: 10px;
+					}
 
-			.bbc-cal-cell.empty {
-				background: #f9f9f9;
-			}
+					.bbc-cal-cell.empty {
+						background: #f9f9f9;
+					}
 
-			.bbc-cal-cell .day-num {
-				font-size: 16px;
-				font-weight: 700;
-				color: #1d2327;
-			}
+					.bbc-cal-cell .day-num {
+						font-size: 16px;
+						font-weight: 700;
+						color: #1d2327;
+					}
 
-			.bbc-cal-cell input {
-				flex: 1;
-				max-width: 90px;
-				text-align: right;
-				border-color: #dcdcde;
-			}
+					.bbc-cal-cell input {
+						flex: 1;
+						max-width: 90px;
+						text-align: right;
+						border-color: #dcdcde;
+					}
 
-			/* Operating Hours - Distinct Header */
-			.bbc-section-header {
-				font-size: 16px;
-				font-weight: 700;
-				color: #1d2327;
-				margin: 0 0 15px 0;
-				padding-bottom: 10px;
-				border-bottom: 2px solid #2271b1;
-			}
+					/* Operating Hours - Distinct Header */
+					.bbc-section-header {
+						font-size: 16px;
+						font-weight: 700;
+						color: #1d2327;
+						margin: 0 0 15px 0;
+						padding-bottom: 10px;
+						border-bottom: 2px solid #2271b1;
+					}
 
-			.bbc-tab-content {
-				display: none;
-				padding: 20px 0;
-			}
+					.bbc-tab-content {
+						display: none;
+						padding: 20px 0;
+					}
 
-			.bbc-tab-content.active {
-				display: block;
-			}
+					.bbc-tab-content.active {
+						display: block;
+					}
 
-			/* Modern Calendar Aesthetics */
-			.bbc-calendar-grid {
-				margin-top: 20px;
-				border: 1px solid #8c8f94;
-				/* Darker border */
-				border-radius: 4px;
-				overflow: hidden;
-			}
+					/* Modern Calendar Aesthetics */
+					.bbc-calendar-grid {
+						margin-top: 20px;
+						border: 1px solid #8c8f94;
+						/* Darker border */
+						border-radius: 4px;
+						overflow: hidden;
+					}
 
-			.bbc-cal-header-row {
-				display: grid;
-				grid-template-columns: repeat(7, 1fr);
-				background: #f0f0f1;
-				border-bottom: 1px solid #8c8f94;
-			}
+					.bbc-cal-header-row {
+						display: grid;
+						grid-template-columns: repeat(7, 1fr);
+						background: #f0f0f1;
+						border-bottom: 1px solid #8c8f94;
+					}
 
-			.bbc-cal-header-row div {
-				padding: 12px;
-				text-align: center;
-				font-weight: 700;
-				border-right: 1px solid #8c8f94;
-				color: #1d2327;
-			}
+					.bbc-cal-header-row div {
+						padding: 12px;
+						text-align: center;
+						font-weight: 700;
+						border-right: 1px solid #8c8f94;
+						color: #1d2327;
+					}
 
-			.bbc-cal-body .bbc-cal-cell {
-				border-right: 1px solid #e2e8f0;
-				border-bottom: 1px solid #e2e8f0;
-				padding: 8px 10px;
-				/* Reduced padding */
-				min-height: 60px;
-				/* Reduced height */
-				display: flex;
-				flex-direction: row;
-				align-items: center;
-				justify-content: space-between;
-				gap: 8px;
-				background: #fff;
-				transition: background 0.2s ease;
-			}
+					.bbc-cal-body .bbc-cal-cell {
+						border-right: 1px solid #e2e8f0;
+						border-bottom: 1px solid #e2e8f0;
+						padding: 8px 10px;
+						/* Reduced padding */
+						min-height: 60px;
+						/* Reduced height */
+						display: flex;
+						flex-direction: row;
+						align-items: center;
+						justify-content: space-between;
+						gap: 8px;
+						background: #fff;
+						transition: background 0.2s ease;
+					}
 
-			.bbc-cal-body .bbc-cal-cell:hover {
-				background: #f8fafc;
-			}
+					.bbc-cal-body .bbc-cal-cell:hover {
+						background: #f8fafc;
+					}
 
-			.bbc-cal-cell .day-num {
-				font-size: 14px;
-				font-weight: 700;
-				color: #64748b;
-				min-width: 20px;
-			}
+					.bbc-cal-cell .day-num {
+						font-size: 14px;
+						font-weight: 700;
+						color: #64748b;
+						min-width: 20px;
+					}
 
-			.bbc-cal-cell input {
-				flex: 1;
-				max-width: 80px;
-				text-align: right;
-				padding: 4px 8px;
-				border: 1px solid #cbd5e1;
-				border-radius: 4px;
-				font-size: 13px;
-				font-weight: 600;
-				color: #1e293b;
-				background: #f1f5f9;
-			}
+					.bbc-cal-cell input {
+						flex: 1;
+						max-width: 80px;
+						text-align: right;
+						padding: 4px 8px;
+						border: 1px solid #cbd5e1;
+						border-radius: 4px;
+						font-size: 13px;
+						font-weight: 600;
+						color: #1e293b;
+						background: #f1f5f9;
+					}
 
-			.bbc-cal-cell input:focus {
-				background: #fff;
-				border-color: #3b82f6;
-				box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.1);
-				outline: none;
-			}
+					.bbc-cal-cell input:focus {
+						background: #fff;
+						border-color: #3b82f6;
+						box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.1);
+						outline: none;
+					}
 
-			.bbc-hours-row {
-				display: flex;
-				align-items: center;
-				justify-content: space-between;
-				gap: 8px;
-				margin-top: 10px;
-				background: #f1f5f9;
-				padding: 8px 12px;
-				border-radius: 6px;
-				border: 1px solid #e2e8f0;
-			}
+					.bbc-hours-row {
+						display: flex;
+						align-items: center;
+						justify-content: space-between;
+						gap: 8px;
+						margin-top: 10px;
+						background: #f1f5f9;
+						padding: 8px 12px;
+						border-radius: 6px;
+						border: 1px solid #e2e8f0;
+					}
 
-			.bbc-hours-row input[type="time"] {
-				flex: 1;
-				width: auto !important;
-				min-width: 0;
-				max-width: 90px;
-				height: 32px !important;
-				padding: 2px 6px !important;
-				border: 1px solid #cbd5e1 !important;
-				border-radius: 4px !important;
-				font-size: 12px !important;
-			}
+					.bbc-hours-row input[type="time"] {
+						flex: 1;
+						width: auto !important;
+						min-width: 0;
+						max-width: 90px;
+						height: 32px !important;
+						padding: 2px 6px !important;
+						border: 1px solid #cbd5e1 !important;
+						border-radius: 4px !important;
+						font-size: 12px !important;
+					}
 
-			.bbc-hours-row span {
-				font-size: 11px;
-				font-weight: 700;
-				color: #64748b;
-				text-transform: uppercase;
-			}
-		</style>
-		<?php
+					.bbc-hours-row span {
+						font-size: 11px;
+						font-weight: 700;
+						color: #64748b;
+						text-transform: uppercase;
+					}
+				</style>
+				<?php
 	}
 
 	public function save_meta_boxes($post_id)
@@ -1469,6 +1668,42 @@ class MetaBoxes
 					unset($all_weekly[$month]);
 			}
 			update_post_meta($post_id, '_bbc_weekly_pricing', $all_weekly);
+		}
+
+		// Save global add-on selections (checkboxes from Panel A)
+		$enabled_ids = isset( $_POST['bbc_enabled_addon_ids'] ) && is_array( $_POST['bbc_enabled_addon_ids'] )
+			? array_map( 'sanitize_key', $_POST['bbc_enabled_addon_ids'] )
+			: array();
+		update_post_meta( $post_id, '_bbc_enabled_addon_ids', $enabled_ids );
+
+		// Save add-ons
+		if ( isset( $_POST['bbc_addons'] ) && is_array( $_POST['bbc_addons'] ) ) {
+			$clean_addons = array();
+			foreach ( $_POST['bbc_addons'] as $cat ) {
+				$category_name = sanitize_text_field( $cat['category'] ?? '' );
+				if ( $category_name === '' ) continue;
+				$clean_items = array();
+				if ( ! empty( $cat['items'] ) && is_array( $cat['items'] ) ) {
+					foreach ( $cat['items'] as $item ) {
+						$name = sanitize_text_field( $item['name'] ?? '' );
+						if ( $name === '' ) continue;
+						$clean_items[] = array(
+							'name'         => $name,
+							'description'  => sanitize_text_field( $item['description'] ?? '' ),
+							'price'        => floatval( $item['price'] ?? 0 ),
+							'price_type'   => sanitize_key( $item['price_type'] ?? 'fixed' ),
+							'payment_mode' => sanitize_key( $item['payment_mode'] ?? 'with_booking' ),
+						);
+					}
+				}
+				$clean_addons[] = array(
+					'category' => $category_name,
+					'items'    => $clean_items,
+				);
+			}
+			update_post_meta( $post_id, '_bbc_addons', $clean_addons );
+		} else {
+			update_post_meta( $post_id, '_bbc_addons', array() );
 		}
 
 		// Clear pricing cache

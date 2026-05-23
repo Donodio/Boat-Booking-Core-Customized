@@ -8,7 +8,19 @@
 
     $(document).ready(function () {
         initBookingWidgets();
+        initSearchFormDateFields();
     });
+
+    function initSearchFormDateFields() {
+        // Make the entire date field group clickable, not just the calendar icon
+        $(document).on('click', '.bbc-field-date', function (e) {
+            if ($(e.target).is('input')) return; // already clicking the input itself
+            var input = $(this).find('input[type="date"]');
+            if (input.length) {
+                try { input[0].showPicker(); } catch (ex) { input.trigger('focus'); }
+            }
+        });
+    }
 
     function initBookingWidgets() {
         $('.bbc-booking-widget').each(function () {
@@ -34,11 +46,13 @@
             var hourlyPricing = {};
             var dailyPricing = {};
             var weeklyPricing = {};
+            var blockedDates = [];
 
             try {
                 if (data.attr('data-hourly-pricing')) hourlyPricing = JSON.parse(data.attr('data-hourly-pricing'));
                 if (data.attr('data-daily-pricing')) dailyPricing = JSON.parse(data.attr('data-daily-pricing'));
                 if (data.attr('data-weekly-pricing')) weeklyPricing = JSON.parse(data.attr('data-weekly-pricing'));
+                if (data.attr('data-blocked-dates')) blockedDates = JSON.parse(data.attr('data-blocked-dates'));
             } catch (e) {
                 // Silent fail in production
             }
@@ -111,8 +125,17 @@
                 return null;
             }
 
+            // Check if a date is blocked
+            function isDateBlocked(date) {
+                var dKey = formatDate(date);
+                return blockedDates.indexOf(dKey) !== -1;
+            }
+
             // Check if a date is enabled
             function isDayEnabled(date, bookingType) {
+                // Always check blocked dates first
+                if (isDateBlocked(date)) return false;
+
                 var mKey = getMonthKey(date);
 
                 if (bookingType === 'daily') {
@@ -220,6 +243,12 @@
                     var isPast = cellDate < today;
                     var isDisabled = isPast || !isDayEnabled(cellDate, bookingType);
                     var price = getPriceForDate(cellDate, currentDuration, bookingType);
+
+                    // Fall back to flat rate when monthly pricing data isn't configured
+                    if (price === null) {
+                        if (bookingType === 'daily' && priceDay > 0) price = priceDay;
+                        else if (bookingType === 'hourly' && priceHour > 0) price = priceHour;
+                    }
 
                     var isSelected = false;
                     var isInRange = false;
@@ -648,9 +677,99 @@
                 totalSpan.textContent = '$' + (calculatedTotal ? calculatedTotal.toFixed(2) : '0.00');
             }
 
-            // Guest selection
+            // =========================================
+            // ADD-ONS LOGIC
+            // =========================================
+
+            function calculateAddonsTotal() {
+                var total = 0;
+                var guests = parseInt(widget.find('.bbc-guests-select').val()) || 1;
+                var durationHours = selectedDuration || 0;
+                var durationDays = Math.max(1, Math.ceil(durationHours / 24));
+
+                widget.find('.bbc-addon-checkbox:checked').each(function () {
+                    var price = parseFloat($(this).data('addon-price')) || 0;
+                    var priceType = $(this).data('addon-price-type') || 'fixed';
+
+                    switch (priceType) {
+                        case 'per_person':
+                            total += price * guests;
+                            break;
+                        case 'per_hour':
+                            total += price * Math.max(1, durationHours);
+                            break;
+                        case 'per_day':
+                            total += price * durationDays;
+                            break;
+                        default: // fixed
+                            total += price;
+                            break;
+                    }
+                });
+                return Math.round(total * 100) / 100;
+            }
+
+            function updateAddonsUI() {
+                var addonsTotal = calculateAddonsTotal();
+                widget.find('.bbc-addons-total-value').text('$' + addonsTotal.toFixed(0));
+                var checked = widget.find('.bbc-addon-checkbox:checked').length;
+                var chip = widget.find('.bbc-addons-count-chip');
+                if (checked > 0) {
+                    chip.text(checked + ' selected · $' + addonsTotal.toFixed(0)).show();
+                } else {
+                    chip.hide();
+                }
+            }
+
+            function getSelectedAddons() {
+                var addons = [];
+                widget.find('.bbc-addon-checkbox:checked').each(function () {
+                    addons.push({
+                        name: $(this).data('addon-name'),
+                        price: parseFloat($(this).data('addon-price')) || 0,
+                        price_type: $(this).data('addon-price-type') || 'fixed',
+                        category: $(this).data('addon-cat') || ''
+                    });
+                });
+                return addons;
+            }
+
+            // Recalculate add-ons when checkboxes change
+            widget.on('change', '.bbc-addon-checkbox', function () {
+                updateAddonsUI();
+            });
+
+            // Guest selection - recalculate add-ons on change
             widget.find('.bbc-guests-select').on('change', function () {
-                // Price is per booking, not per guest
+                updateAddonsUI();
+            });
+
+            // Add-ons master toggle
+            widget.on('click', '.bbc-addons-toggle', function () {
+                var panel = widget.find('.bbc-addons-panel');
+                var icon = $(this).find('.bbc-addons-toggle-icon');
+                if (panel.is(':hidden')) {
+                    panel.slideDown(200);
+                    icon.text('－');
+                    // Open first category by default
+                    panel.find('.bbc-category-items').first().show();
+                } else {
+                    panel.slideUp(200);
+                    icon.text('＋');
+                }
+            });
+
+            // Category accordion toggles
+            widget.on('click', '.bbc-category-toggle', function () {
+                var items = $(this).siblings('.bbc-category-items');
+                var chevron = $(this).find('.bbc-cat-chevron');
+                if (items.is(':hidden')) {
+                    items.slideDown(150);
+                    chevron.html('&#9650;');
+                } else {
+                    items.slideUp(150);
+                    chevron.html('&#9660;');
+                }
             });
 
             // Initialize with first available type
@@ -737,7 +856,18 @@
                 var summaryText = timeStr + ' (' + typeLabel + ', ' + durationText + ')';
                 widget.find('.bbc-summary-dates').text(summaryText);
                 widget.find('.bbc-summary-guests').text(widget.find('#' + widgetId + '_guests').val());
-                widget.find('.bbc-summary-total').text('$' + calculatedTotal.toFixed(2));
+                widget.find('.bbc-summary-base-price').text('$' + calculatedTotal.toFixed(2));
+
+                // Include add-ons in the total
+                var addonsTotal = calculateAddonsTotal();
+                var grandTotal = calculatedTotal + addonsTotal;
+                widget.find('.bbc-summary-total').text('$' + grandTotal.toFixed(2));
+                if (addonsTotal > 0) {
+                    widget.find('.bbc-summary-addons-total').text('$' + addonsTotal.toFixed(2));
+                    widget.find('.bbc-addons-summary-row').show();
+                } else {
+                    widget.find('.bbc-addons-summary-row').hide();
+                }
             });
 
             // Back button
@@ -761,17 +891,32 @@
                 formData.append('action', 'bbc_create_booking');
                 formData.append('nonce', boat_booking_ajax.nonce);
                 formData.append('boat_id', boatId);
+                // For hourly bookings selectedEnd is null; compute it from start + duration
+                var endDateToSubmit = selectedEnd;
+                if (!endDateToSubmit && selectedStart && selectedDuration > 0) {
+                    endDateToSubmit = new Date(selectedStart.getTime() + selectedDuration * 3600 * 1000);
+                }
                 formData.append('start_date', selectedStart ? selectedStart.toISOString() : '');
-                formData.append('end_date', selectedEnd ? selectedEnd.toISOString() : '');
+                formData.append('end_date', endDateToSubmit ? endDateToSubmit.toISOString() : '');
                 formData.append('guest_name', widget.find('#' + widgetId + '_name').val());
                 formData.append('guest_email', widget.find('#' + widgetId + '_email').val());
                 formData.append('guest_phone', widget.find('#' + widgetId + '_phone').val());
                 formData.append('notes', widget.find('#' + widgetId + '_notes').val());
-                formData.append('total_price', calculatedTotal);
+
+                // Include add-ons in the total
+                var addonsTotal = calculateAddonsTotal();
+                var grandTotal = calculatedTotal + addonsTotal;
+                formData.append('total_price', grandTotal);
+                formData.append('base_price', calculatedTotal);
+                formData.append('addons_total', addonsTotal);
                 formData.append('guests', widget.find('#' + widgetId + '_guests').val());
                 formData.append('payment_method', paymentMethod);
                 formData.append('booking_type', widget.find('input[name="' + widgetId + '_booking_type"]:checked').val() || 'hourly');
                 formData.append('duration_hours', selectedDuration);
+
+                // Send selected add-ons
+                var selectedAddons = getSelectedAddons();
+                formData.append('selected_addons', JSON.stringify(selectedAddons));
 
                 $.ajax({
                     url: boat_booking_ajax.ajax_url,
@@ -780,18 +925,28 @@
                     processData: false,
                     contentType: false,
                     success: function (response) {
-                        widget.find('.bbc-booking-step-content').hide();
-                        widget.find('.bbc-booking-steps').hide();
-                        widget.find('.bbc-success-message').show();
-                        if (response.data && response.data.booking_id) {
-                            widget.find('.bbc-ref').text(response.data.booking_id);
+                        if (!response.success) {
+                            var msg = (response.data && response.data.message) ? response.data.message : 'Booking failed. Please try again.';
+                            alert(msg);
+                            btn.prop('disabled', false).text('Pay & Book Now');
+                            return;
+                        }
+                        // For gateway payments the server returns a Stripe/PayPal redirect URL
+                        if (response.data && response.data.redirect) {
+                            window.location.href = response.data.redirect;
                         } else {
-                            widget.find('.bbc-ref').text(bookingRef);
+                            // Fallback: show inline success (manual / no redirect configured)
+                            widget.find('.bbc-booking-step-content').hide();
+                            widget.find('.bbc-booking-steps').hide();
+                            widget.find('.bbc-success-message').show();
+                            if (response.data && response.data.booking_id) {
+                                widget.find('.bbc-ref').text(response.data.booking_id);
+                            }
                         }
                     },
                     error: function () {
                         alert('Error. Please try again.');
-                        btn.prop('disabled', false).text('Confirm Booking');
+                        btn.prop('disabled', false).text('Pay & Book Now');
                     }
                 });
             });

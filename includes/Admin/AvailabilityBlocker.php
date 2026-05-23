@@ -156,22 +156,44 @@ class AvailabilityBlocker {
 			wp_send_json_error( array( 'message' => __( 'Missing required fields.', 'boat-booking-core' ) ) );
 		}
 
-		// Check for conflicts
-		$conflict = \BoatBookingCore\Models\BookingEngine::is_available( $boat_id, $start_date, $end_date );
-		if ( ! $conflict ) {
-			wp_send_json_error( array( 'message' => __( 'These dates already have bookings or blocks. Please check the calendar.', 'boat-booking-core' ) ) );
+		// Validate that inputs are real dates and start is before end
+		$start_dt = \DateTime::createFromFormat( 'Y-m-d H:i:s', $start_date )
+			?: \DateTime::createFromFormat( 'Y-m-d H:i', $start_date )
+			?: \DateTime::createFromFormat( 'Y-m-d', $start_date );
+		$end_dt   = \DateTime::createFromFormat( 'Y-m-d H:i:s', $end_date )
+			?: \DateTime::createFromFormat( 'Y-m-d H:i', $end_date )
+			?: \DateTime::createFromFormat( 'Y-m-d', $end_date );
+
+		if ( ! $start_dt || ! $end_dt || $start_dt >= $end_dt ) {
+			wp_send_json_error( array( 'message' => __( 'Invalid date range. Start must be before end.', 'boat-booking-core' ) ) );
 		}
 
 		global $wpdb;
 		$table = $wpdb->prefix . 'bbc_availability';
-		
-		$result = $wpdb->insert( $table, array(
-			'boat_id'    => $boat_id,
-			'start_date' => $start_date,
-			'end_date'   => $end_date,
-			'type'       => 'manual',
-			'reason'     => $reason,
+
+		// Prevent duplicate overlapping manual blocks for the same boat
+		$overlap = $wpdb->get_var( $wpdb->prepare(
+			"SELECT COUNT(*) FROM $table WHERE boat_id = %d AND type = 'manual' AND start_date < %s AND end_date > %s",
+			$boat_id, $end_date, $start_date
 		) );
+		if ( $overlap > 0 ) {
+			wp_send_json_error( array( 'message' => __( 'An overlapping manual block already exists for this boat. Please check the existing blocks.', 'boat-booking-core' ) ) );
+		}
+
+		$result = $wpdb->insert(
+			$table,
+			array(
+				'boat_id'    => $boat_id,
+				'start_date' => $start_date,
+				'end_date'   => $end_date,
+				'type'       => 'manual',
+				'reason'     => $reason,
+			),
+			array( '%d', '%s', '%s', '%s', '%s' )
+		);
+
+		// Invalidate the blocked-dates cache for this boat
+		\BoatBookingCore\Models\BookingEngine::invalidate_blocked_dates_cache( $boat_id );
 
 		if ( $result ) {
 			wp_send_json_success( array( 
@@ -198,8 +220,15 @@ class AvailabilityBlocker {
 
 		global $wpdb;
 		$table = $wpdb->prefix . 'bbc_availability';
-		
+
+		// Fetch boat_id before deleting so we can invalidate the cache
+		$block = $wpdb->get_row( $wpdb->prepare( "SELECT boat_id FROM $table WHERE id = %d", $block_id ) );
+
 		$result = $wpdb->delete( $table, array( 'id' => $block_id ), array( '%d' ) );
+
+		if ( $result && $block ) {
+			\BoatBookingCore\Models\BookingEngine::invalidate_blocked_dates_cache( $block->boat_id );
+		}
 
 		if ( $result ) {
 			wp_send_json_success( array( 'message' => __( 'Block removed successfully.', 'boat-booking-core' ) ) );

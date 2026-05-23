@@ -98,11 +98,23 @@ class BoatSearch extends Widget_Base
 		);
 
 		$this->add_control(
+			'show_guests',
+			[
+				'label' => __('Show Guests Field', 'boat-booking-core'),
+				'type' => Controls_Manager::SWITCHER,
+				'label_on' => __('Yes', 'boat-booking-core'),
+				'label_off' => __('No', 'boat-booking-core'),
+				'return_value' => 'yes',
+				'default' => 'yes',
+			]
+		);
+
+		$this->add_control(
 			'button_text',
 			[
 				'label' => __('Button Text', 'boat-booking-core'),
 				'type' => Controls_Manager::TEXT,
-				'default' => __('Search', 'boat-booking-core'),
+				'default' => __('Search Fleet', 'boat-booking-core'),
 			]
 		);
 
@@ -247,6 +259,19 @@ class BoatSearch extends Widget_Base
 				],
 				'selectors' => [
 					'{{WRAPPER}} .bbc-search-form-v2' => 'height: auto;',
+				],
+			]
+		);
+
+		$this->add_control(
+			'form_padding',
+			[
+				'label'     => __('Form Padding (px)', 'boat-booking-core'),
+				'type'      => Controls_Manager::SLIDER,
+				'range'     => [ 'px' => [ 'min' => 0, 'max' => 30, 'step' => 1 ] ],
+				'default'   => [ 'size' => 0 ],
+				'selectors' => [
+					'{{WRAPPER}} .bbc-search-form-v2' => 'padding: {{SIZE}}px;',
 				],
 			]
 		);
@@ -499,12 +524,13 @@ class BoatSearch extends Widget_Base
 		$settings = $this->get_settings_for_display();
 
 		$atts = array(
-			'show_location' => $settings['show_location'] === 'yes' ? 'yes' : 'no',
-			'show_type' => $settings['show_type'] === 'yes' ? 'yes' : 'no',
-			'show_dates' => $settings['show_dates'] === 'yes' ? 'yes' : 'no',
-			'layout' => $settings['layout'],
-			'button_text' => $settings['button_text'],
-			'results_page' => $settings['results_page'],
+			'show_location' => ($settings['show_location'] ?? 'yes') === 'yes' ? 'yes' : 'no',
+			'show_type'     => ($settings['show_type']     ?? 'yes') === 'yes' ? 'yes' : 'no',
+			'show_dates'    => ($settings['show_dates']    ?? 'yes') === 'yes' ? 'yes' : 'no',
+			'show_guests'   => ($settings['show_guests']   ?? 'yes') === 'yes' ? 'yes' : 'no',
+			'layout'        => $settings['layout'] ?? 'horizontal',
+			'button_text'   => $settings['button_text'] ?? '',
+			'results_page'  => $settings['results_page'] ?? '',
 		);
 
 		$search_handler = new \BoatBookingCore\Frontend\SearchHandler();

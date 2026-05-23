@@ -16,7 +16,9 @@ if (empty($boat_id) || empty($widget_id)) {
 	return '<div class="bbc-booking-error">Booking form requires a valid boat.</div>';
 }
 
-// Variables available: $boat_id, $price_hour, $price_day, $price_week, $max_guests, $widget_id
+// Variables available: $boat_id, $lowest_hourly, $lowest_daily, $lowest_weekly, $max_guests, $widget_id
+$general_settings  = get_option( 'bbc_general_settings', array() );
+$bbc_addons_timing = isset( $general_settings['addons_timing'] ) ? $general_settings['addons_timing'] : 'during_booking';
 ?>
 
 <div class="bbc-booking-widget" id="<?php echo esc_attr($widget_id); ?>"
@@ -211,7 +213,7 @@ if (empty($boat_id) || empty($widget_id)) {
 							</span>
 							<span class="bbc-type-name"><?php _e('Weekly', 'boat-booking-core'); ?></span>
 							<span class="bbc-type-price"><?php _e('from', 'boat-booking-core'); ?>
-								$<?php echo number_format($price_week); ?>/wk</span>
+								$<?php echo number_format($lowest_weekly); ?>/wk</span>
 						</label>
 					</div>
 				<?php endif; ?>
@@ -459,6 +461,84 @@ if (empty($boat_id) || empty($widget_id)) {
 			<textarea class="bbc-notes" id="<?php echo esc_attr($widget_id); ?>_notes" rows="3"></textarea>
 		</div>
 
+		<?php
+		// Build display add-ons: global (filtered by boat's enabled IDs) + legacy per-boat add-ons
+		$_bbc_global_addons = get_option( 'bbc_global_addons', array() );
+		$_bbc_enabled_ids   = get_post_meta( $boat_id, '_bbc_enabled_addon_ids', true );
+		if ( ! is_array( $_bbc_enabled_ids ) ) $_bbc_enabled_ids = array();
+		$_bbc_legacy_addons = get_post_meta( $boat_id, '_bbc_addons', true );
+		if ( ! is_array( $_bbc_legacy_addons ) ) $_bbc_legacy_addons = array();
+
+		$bbc_addons = array();
+		foreach ( $_bbc_global_addons as $_cat ) {
+			if ( empty( $_cat['items'] ) ) continue;
+			$_items = array_values( array_filter( $_cat['items'], function( $i ) use ( $_bbc_enabled_ids ) {
+				return ! empty( $i['id'] ) && in_array( $i['id'], $_bbc_enabled_ids, true );
+			} ) );
+			if ( ! empty( $_items ) ) {
+				$bbc_addons[] = array( 'category' => $_cat['category'], 'items' => $_items );
+			}
+		}
+		foreach ( $_bbc_legacy_addons as $_cat ) {
+			$bbc_addons[] = $_cat;
+		}
+
+		if ( $bbc_addons_timing !== 'post_booking' && ! empty( $bbc_addons ) ):
+		?>
+		<!-- Add-ons Section -->
+		<div class="bbc-addons-wrapper">
+			<button type="button" class="bbc-addons-toggle">
+				<span class="bbc-addons-toggle-icon">＋</span>
+				<span class="bbc-addons-toggle-label"><?php _e('Add Optional Extras', 'boat-booking-core'); ?></span>
+				<span class="bbc-addons-count-chip" style="display:none;"></span>
+			</button>
+			<div class="bbc-addons-panel" style="display:none;">
+				<?php foreach ( $bbc_addons as $cat_idx => $category ):
+					if ( empty( $category['category'] ) || empty( $category['items'] ) ) continue;
+				?>
+				<div class="bbc-addon-category-block">
+					<button type="button" class="bbc-category-toggle">
+						<span><?php echo esc_html( $category['category'] ); ?></span>
+						<span class="bbc-cat-chevron">&#9660;</span>
+					</button>
+					<div class="bbc-category-items">
+						<?php foreach ( $category['items'] as $item_idx => $item ):
+							if ( empty( $item['name'] ) ) continue;
+							$item_price      = floatval( $item['price'] ?? 0 );
+							$item_price_type = sanitize_key( $item['price_type'] ?? 'fixed' );
+							$item_desc       = ! empty( $item['description'] ) ? $item['description'] : '';
+							switch ( $item_price_type ) {
+								case 'per_person': $price_label = __( 'per person', 'boat-booking-core' ); break;
+								case 'per_hour':   $price_label = __( 'per hour', 'boat-booking-core' ); break;
+								case 'per_day':    $price_label = __( 'per day', 'boat-booking-core' ); break;
+								default:           $price_label = __( 'per booking', 'boat-booking-core' ); break;
+							}
+						?>
+						<label class="bbc-addon-row">
+							<input type="checkbox" class="bbc-addon-checkbox"
+								data-addon-name="<?php echo esc_attr( $item['name'] ); ?>"
+								data-addon-price="<?php echo esc_attr( $item_price ); ?>"
+								data-addon-price-type="<?php echo esc_attr( $item_price_type ); ?>"
+								data-addon-cat="<?php echo esc_attr( $category['category'] ); ?>">
+							<span class="bbc-addon-info">
+								<span class="bbc-addon-name"><?php echo esc_html( $item['name'] ); ?></span>
+								<?php if ( $item_desc ) : ?>
+								<span class="bbc-addon-desc"><?php echo esc_html( $item_desc ); ?></span>
+								<?php endif; ?>
+							</span>
+							<span class="bbc-addon-price-tag">
+								$<?php echo number_format( $item_price, 2 ); ?>
+								<small><?php echo esc_html( $price_label ); ?></small>
+							</span>
+						</label>
+						<?php endforeach; ?>
+					</div>
+				</div>
+				<?php endforeach; ?>
+			</div>
+		</div>
+		<?php endif; ?>
+
 		<div class="bbc-nav-row">
 			<button type="button"
 				class="bbc-btn bbc-btn-outline bbc-btn-prev-step"><?php _e('Back', 'boat-booking-core'); ?></button>
@@ -469,46 +549,100 @@ if (empty($boat_id) || empty($widget_id)) {
 
 	<!-- Step 3: Confirmation -->
 	<div class="bbc-booking-step-content" data-step="3">
-		<div class="bbc-confirm-section">
-			<h4><?php _e('Booking Summary', 'boat-booking-core'); ?></h4>
-			<p><?php _e('Date:', 'boat-booking-core'); ?> <strong class="bbc-summary-dates"></strong></p>
-			<p><?php _e('Guests:', 'boat-booking-core'); ?> <strong class="bbc-summary-guests"></strong></p>
-			<p><?php _e('Total:', 'boat-booking-core'); ?> <strong class="bbc-summary-total"></strong></p>
+
+		<!-- Booking Summary Card -->
+		<div class="bbc-summary-card">
+			<div class="bbc-summary-card-title"><?php _e('Booking Summary', 'boat-booking-core'); ?></div>
+			<div class="bbc-summary-line">
+				<span class="bbc-summary-label"><?php _e('Dates', 'boat-booking-core'); ?></span>
+				<span class="bbc-summary-value bbc-summary-dates"></span>
+			</div>
+			<div class="bbc-summary-line">
+				<span class="bbc-summary-label"><?php _e('Guests', 'boat-booking-core'); ?></span>
+				<span class="bbc-summary-value bbc-summary-guests"></span>
+			</div>
+			<div class="bbc-summary-line">
+				<span class="bbc-summary-label"><?php _e('Base price', 'boat-booking-core'); ?></span>
+				<span class="bbc-summary-value bbc-summary-base-price"></span>
+			</div>
+			<div class="bbc-summary-line bbc-addons-summary-row" style="display:none;">
+				<span class="bbc-summary-label"><?php _e('Add-ons', 'boat-booking-core'); ?></span>
+				<span class="bbc-summary-value bbc-summary-addons-total"></span>
+			</div>
+			<div class="bbc-summary-divider"></div>
+			<div class="bbc-summary-line bbc-summary-total-row">
+				<span class="bbc-summary-label"><?php _e('Total', 'boat-booking-core'); ?></span>
+				<span class="bbc-summary-value bbc-summary-total"></span>
+			</div>
 		</div>
 
 		<?php if ($booking_mode === 'instant'): ?>
-			<!-- Payment Method Selection (for instant bookings) -->
-			<div class="bbc-payment-method-section">
-				<h4><?php _e('Payment Method', 'boat-booking-core'); ?></h4>
-				<div class="bbc-payment-options">
-					<label class="bbc-payment-option">
-						<input type="radio" name="<?php echo esc_attr($widget_id); ?>_payment_method" value="stripe"
-							checked>
-						<span class="bbc-payment-icon">💳</span>
-						<span class="bbc-payment-label"><?php _e('Credit Card (Stripe)', 'boat-booking-core'); ?></span>
-					</label>
-					<label class="bbc-payment-option">
-						<input type="radio" name="<?php echo esc_attr($widget_id); ?>_payment_method" value="paypal">
-						<span class="bbc-payment-icon">🅿️</span>
-						<span class="bbc-payment-label"><?php _e('PayPal', 'boat-booking-core'); ?></span>
-					</label>
-					<label class="bbc-payment-option">
-						<input type="radio" name="<?php echo esc_attr($widget_id); ?>_payment_method" value="manual">
-						<span class="bbc-payment-icon">📄</span>
-						<span class="bbc-payment-label"><?php _e('Pay at Location', 'boat-booking-core'); ?></span>
-					</label>
-				</div>
+		<!-- Payment Method -->
+		<div class="bbc-payment-method-section">
+			<div class="bbc-payment-method-title"><?php _e('Pay with', 'boat-booking-core'); ?></div>
+			<div class="bbc-payment-options">
+			<?php
+				$_bbc_gw = bbc_get_enabled_gateways();
+				$_bbc_gw_first = ! empty( $_bbc_gw['stripe'] ) ? 'stripe' : ( ! empty( $_bbc_gw['paypal'] ) ? 'paypal' : 'manual' );
+			?>
+
+				<?php if ( ! empty( $_bbc_gw['stripe'] ) ) : ?>
+				<label class="bbc-payment-card">
+					<input type="radio" name="<?php echo esc_attr($widget_id); ?>_payment_method" value="stripe" <?php echo $_bbc_gw_first === 'stripe' ? 'checked' : ''; ?>>
+					<span class="bbc-payment-card-inner">
+						<span class="bbc-payment-logo">
+							<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 60" width="38" height="38"><rect width="60" height="60" rx="9" fill="#635BFF"/><path d="M30.4 22c-2.1 0-4.4.9-4.4 3.5 0 5.2 7.2 3.8 7.2 6.5 0 1.4-1.3 1.9-2.9 1.9-2.1 0-3.9-.8-3.9-.8v3.1s1.7.7 4.1.7c2.6 0 5-.9 5-4.1 0-5.3-7.2-3.8-7.2-6.5 0-1.2 1.2-1.7 2.6-1.7 1.7 0 3.4.7 3.4.7v-3s-1.6-.3-3.9-.3z" fill="#fff"/></svg>
+						</span>
+						<span class="bbc-payment-card-label">
+							<strong><?php _e('Credit / Debit Card', 'boat-booking-core'); ?></strong>
+							<small>Visa, Mastercard, Amex &amp; more</small>
+						</span>
+						<span class="bbc-payment-card-check">&#10003;</span>
+					</span>
+				</label>
+				<?php endif; ?>
+
+				<?php if ( ! empty( $_bbc_gw['paypal'] ) ) : ?>
+				<label class="bbc-payment-card">
+					<input type="radio" name="<?php echo esc_attr($widget_id); ?>_payment_method" value="paypal" <?php echo $_bbc_gw_first === 'paypal' ? 'checked' : ''; ?>>
+					<span class="bbc-payment-card-inner">
+						<span class="bbc-payment-logo">
+							<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 60" width="38" height="38"><rect width="60" height="60" rx="9" fill="#fff" stroke="#e5e7eb" stroke-width="1.5"/><path d="M38 18.8c1 1.2 1.4 2.8 1.1 4.7-.7 4.7-3.1 6.4-7 6.4h-1.7c-.5 0-1 .4-1.1.9l-1.2 7.2H25c-.4 0-.6-.3-.6-.7l2.5-15.8c.2-.9.9-1.6 1.8-1.6H35c1.3 0 2.3.3 3 1z" fill="#009cde"/><path d="M41.5 15.8c.6 1 .9 2.2.7 3.7-.7 5-3.4 7-7.9 7h-1.1c-.6 0-1.2.5-1.3 1.1l-1.4 8.5h-3.3c-.4 0-.6-.3-.5-.8l2.7-16.8c.2-1 1-1.7 2-1.7h6.4c1.6 0 2.7.4 3.2 1z" fill="#003087"/></svg>
+						</span>
+						<span class="bbc-payment-card-label">
+							<strong>PayPal</strong>
+							<small><?php _e('Pay with your PayPal account', 'boat-booking-core'); ?></small>
+						</span>
+						<span class="bbc-payment-card-check">&#10003;</span>
+					</span>
+				</label>
+				<?php endif; ?>
+
+				<?php if ( ! empty( $_bbc_gw['manual'] ) ) : ?>
+				<label class="bbc-payment-card">
+					<input type="radio" name="<?php echo esc_attr($widget_id); ?>_payment_method" value="manual" <?php echo $_bbc_gw_first === 'manual' ? 'checked' : ''; ?>>
+					<span class="bbc-payment-card-inner">
+						<span class="bbc-payment-logo bbc-payment-logo-manual">
+							<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 60" width="38" height="38"><rect width="60" height="60" rx="9" fill="#f4f4f5"/><rect x="14" y="20" width="32" height="22" rx="3" fill="#d4d4d8"/><rect x="14" y="26" width="32" height="5" fill="#a1a1aa"/><rect x="18" y="35" width="10" height="3" rx="1.5" fill="#71717a"/></svg>
+						</span>
+						<span class="bbc-payment-card-label">
+							<strong><?php _e('Pay at Location', 'boat-booking-core'); ?></strong>
+							<small><?php _e('Pay in person on the day', 'boat-booking-core'); ?></small>
+						</span>
+						<span class="bbc-payment-card-check">&#10003;</span>
+					</span>
+				</label>
+				<?php endif; ?>
+
 			</div>
+		</div>
 		<?php endif; ?>
 
-		<p class="bbc-note"><?php _e('You will receive a confirmation email after booking.', 'boat-booking-core'); ?>
-		</p>
+		<p class="bbc-note"><?php _e('You will receive a confirmation email after booking.', 'boat-booking-core'); ?></p>
 
 		<div class="bbc-nav-row">
-			<button type="button"
-				class="bbc-btn bbc-btn-outline bbc-btn-prev-step"><?php _e('Back', 'boat-booking-core'); ?></button>
-			<button type="button" class="bbc-btn bbc-btn-primary bbc-btn-complete"
-				id="<?php echo esc_attr($widget_id); ?>_complete">
+			<button type="button" class="bbc-btn bbc-btn-outline bbc-btn-prev-step"><?php _e('Back', 'boat-booking-core'); ?></button>
+			<button type="button" class="bbc-btn bbc-btn-primary bbc-btn-complete" id="<?php echo esc_attr($widget_id); ?>_complete">
 				<?php if ($booking_mode === 'instant'): ?>
 					<?php _e('Pay & Book Now', 'boat-booking-core'); ?>
 				<?php else: ?>
@@ -516,9 +650,7 @@ if (empty($boat_id) || empty($widget_id)) {
 				<?php endif; ?>
 			</button>
 		</div>
-	</div>
-
-	<!-- Success -->
+	</div>	<!-- Success -->
 	<div class="bbc-success-message" style="display: none;">
 		<div class="bbc-success-icon">✓</div>
 		<h3><?php _e('Booking Received!', 'boat-booking-core'); ?></h3>
@@ -526,6 +658,9 @@ if (empty($boat_id) || empty($widget_id)) {
 		<p><?php _e('Reference:', 'boat-booking-core'); ?> <strong class="bbc-ref"></strong></p>
 	</div>
 
+	<?php
+	$blocked_dates = \BoatBookingCore\Models\BookingEngine::get_blocked_dates_for_js( $boat_id );
+	?>
 	<div class="bbc-booking-data" data-boat-id="<?php echo esc_attr($boat_id); ?>"
 		data-price-hour="<?php echo esc_attr($lowest_hourly); ?>"
 		data-price-day="<?php echo esc_attr($lowest_daily); ?>"
@@ -533,6 +668,7 @@ if (empty($boat_id) || empty($widget_id)) {
 		data-hourly-pricing="<?php echo htmlspecialchars(json_encode($hourly_pricing), ENT_QUOTES, 'UTF-8'); ?>"
 		data-daily-pricing="<?php echo htmlspecialchars(json_encode($daily_pricing), ENT_QUOTES, 'UTF-8'); ?>"
 		data-weekly-pricing="<?php echo htmlspecialchars(json_encode($weekly_pricing), ENT_QUOTES, 'UTF-8'); ?>"
+		data-blocked-dates="<?php echo htmlspecialchars(json_encode($blocked_dates), ENT_QUOTES, 'UTF-8'); ?>"
 		data-min-hours="<?php echo esc_attr(get_post_meta($boat_id, '_bbc_min_rental_hours', true) ?: 1); ?>"
 		data-min-days="<?php echo esc_attr(get_post_meta($boat_id, '_bbc_min_rental_days', true) ?: 1); ?>"
 		data-booking-mode="<?php echo esc_attr($booking_mode); ?>"

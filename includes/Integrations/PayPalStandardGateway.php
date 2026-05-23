@@ -14,18 +14,19 @@ class PayPalStandardGateway implements PaymentGatewayInterface {
 	private $checkout_url;
 
 	public function __construct() {
-		$settings = get_option( 'bbc_paypal_settings', array() );
-		$this->sandbox_mode = ! empty( $settings['sandbox'] ) ? true : false;
-		// Fixed: Settings saves to 'email' not 'business_email'
-		$this->business_email = ! empty( $settings['email'] ) ? $settings['email'] : '';
-		
-		// Set URLs based on mode
+		$settings           = get_option( 'bbc_paypal_settings', array() );
+		$this->sandbox_mode = ! empty( $settings['sandbox'] );
+
 		if ( $this->sandbox_mode ) {
-			$this->api_endpoint = 'https://ipnpb.sandbox.paypal.com/cgi-bin/webscr';
-			$this->checkout_url = 'https://www.sandbox.paypal.com/cgi-bin/webscr';
+			// Prefer sandbox_email; fall back to legacy 'email' field
+			$this->business_email = ! empty( $settings['sandbox_email'] ) ? $settings['sandbox_email'] : ( ! empty( $settings['email'] ) ? $settings['email'] : '' );
+			$this->api_endpoint   = 'https://ipnpb.sandbox.paypal.com/cgi-bin/webscr';
+			$this->checkout_url   = 'https://www.sandbox.paypal.com/cgi-bin/webscr';
 		} else {
-			$this->api_endpoint = 'https://ipnpb.paypal.com/cgi-bin/webscr';
-			$this->checkout_url = 'https://www.paypal.com/cgi-bin/webscr';
+			// Prefer live_email; fall back to legacy 'email' field
+			$this->business_email = ! empty( $settings['live_email'] ) ? $settings['live_email'] : ( ! empty( $settings['email'] ) ? $settings['email'] : '' );
+			$this->api_endpoint   = 'https://ipnpb.paypal.com/cgi-bin/webscr';
+			$this->checkout_url   = 'https://www.paypal.com/cgi-bin/webscr';
 		}
 	}
 
@@ -233,7 +234,7 @@ class PayPalStandardGateway implements PaymentGatewayInterface {
 		$booking_id = intval( $_GET['booking_id'] );
 
 		// Get confirmation page from settings
-		$pages_settings = get_option( 'bbc_pages_settings', array() );
+		$pages_settings = get_option( 'bbc_page_settings', array() );
 		$confirmation_page_id = ! empty( $pages_settings['confirmation_page'] ) ? $pages_settings['confirmation_page'] : 0;
 		
 		if ( $confirmation_page_id ) {
@@ -262,7 +263,7 @@ class PayPalStandardGateway implements PaymentGatewayInterface {
 
 	private function get_cancel_url( $booking_id ) {
 		// Get cancellation page from settings
-		$pages_settings = get_option( 'bbc_pages_settings', array() );
+		$pages_settings = get_option( 'bbc_page_settings', array() );
 		$cancellation_page_id = ! empty( $pages_settings['cancellation_page'] ) ? $pages_settings['cancellation_page'] : 0;
 		
 		if ( $cancellation_page_id ) {

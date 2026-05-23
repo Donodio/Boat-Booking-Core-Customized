@@ -42,7 +42,7 @@ class ManualGateway implements PaymentGatewayInterface {
 		);
 
 		// Get confirmation page from settings
-		$pages_settings = get_option( 'bbc_pages_settings', array() );
+		$pages_settings = get_option( 'bbc_page_settings', array() );
 		$confirmation_page_id = ! empty( $pages_settings['confirmation_page'] ) ? $pages_settings['confirmation_page'] : 0;
 		
 		if ( $confirmation_page_id ) {

@@ -10,6 +10,7 @@ class Settings {
 	public function __construct() {
 		add_action( 'admin_init', array( $this, 'register_settings' ) );
 		add_action( 'admin_post_bbc_create_page', array( $this, 'handle_create_page' ) );
+		add_action( 'admin_post_bbc_save_payment_settings', array( $this, 'handle_save_payment_settings' ) );
 		add_filter( 'plugin_action_links_boat-booking-core/boat-booking-core.php', array( $this, 'add_settings_link' ) );
 		add_action( 'admin_enqueue_scripts', array( $this, 'enqueue_admin_scripts' ) );
 		add_action( 'wp_head', array( __CLASS__, 'output_dynamic_css' ) );
@@ -140,6 +141,97 @@ class Settings {
 				'create_button' => true,
 				'page_type' => 'payment_redirect',
 			)
+		);
+
+		// Add-on Upsell Page
+		add_settings_field(
+			'bbc_addon_upsell_page',
+			__( 'Add-on Upsell Page', 'boat-booking-core' ),
+			array( $this, 'render_page_select_field' ),
+			'boat-booking-settings-pages',
+			'bbc_pages_section',
+			array(
+				'label_for' => 'bbc_addon_upsell_page',
+				'option_name' => 'bbc_page_settings',
+				'field_name' => 'addon_upsell_page',
+				'description' => __( 'Page shown after booking payment when "After Payment" add-on mode is enabled. Add the [bbc_addon_upsell] shortcode to this page.', 'boat-booking-core' ),
+				'create_button' => true,
+				'page_type' => 'addon_upsell',
+			)
+		);
+
+		// Package Booking Page
+		add_settings_field(
+			'bbc_package_booking_page',
+			__( 'Package Booking Page', 'boat-booking-core' ),
+			array( $this, 'render_page_select_field' ),
+			'boat-booking-settings-pages',
+			'bbc_pages_section',
+			array(
+				'label_for'   => 'bbc_package_booking_page',
+				'option_name' => 'bbc_page_settings',
+				'field_name'  => 'package_booking_page',
+				'description' => __( 'Page with the Booking Form widget set to "Package" mode. "Book This Package" buttons on package cards will link here with ?bbc_package=ID.', 'boat-booking-core' ),
+			)
+		);
+
+		// General Settings (currency, add-ons timing)
+		register_setting( 'bbc_general_settings', 'bbc_general_settings', array( $this, 'sanitize_general_settings' ) );
+
+		add_settings_section(
+			'bbc_general_section',
+			__( 'General Settings', 'boat-booking-core' ),
+			array( $this, 'render_general_section' ),
+			'boat-booking-settings-general'
+		);
+
+		add_settings_field(
+			'bbc_currency',
+			__( 'Currency', 'boat-booking-core' ),
+			array( $this, 'render_select_field' ),
+			'boat-booking-settings-general',
+			'bbc_general_section',
+			array(
+				'label_for' => 'bbc_currency',
+				'option_name' => 'bbc_general_settings',
+				'field_name' => 'currency',
+				'default' => 'USD',
+				'options' => array(
+					'USD' => 'USD — US Dollar',
+					'EUR' => 'EUR — Euro',
+					'GBP' => 'GBP — British Pound',
+					'AUD' => 'AUD — Australian Dollar',
+					'CAD' => 'CAD — Canadian Dollar',
+					'CHF' => 'CHF — Swiss Franc',
+					'JPY' => 'JPY — Japanese Yen',
+					'SGD' => 'SGD — Singapore Dollar',
+					'NZD' => 'NZD — New Zealand Dollar',
+				),
+			)
+		);
+
+		add_settings_field(
+			'bbc_addons_timing',
+			__( 'Add-ons Display', 'boat-booking-core' ),
+			array( $this, 'render_addons_timing_field' ),
+			'boat-booking-settings-general',
+			'bbc_general_section'
+		);
+
+		add_settings_field(
+			'bbc_boat_types',
+			__( 'Boat Types', 'boat-booking-core' ),
+			array( $this, 'render_boat_types_field' ),
+			'boat-booking-settings-general',
+			'bbc_general_section'
+		);
+
+		add_settings_field(
+			'bbc_enabled_gateways',
+			__( 'Enabled Payment Gateways', 'boat-booking-core' ),
+			array( $this, 'render_enabled_gateways_field' ),
+			'boat-booking-settings-general',
+			'bbc_general_section'
 		);
 
 		// Styling Settings
@@ -326,6 +418,52 @@ class Settings {
 			)
 		);
 
+		// Boat Detail Layout Settings
+		register_setting( 'bbc_boat_detail_settings', 'bbc_boat_detail_settings', array( $this, 'sanitize_boat_detail_settings' ) );
+
+		add_settings_section(
+			'bbc_boat_detail_section',
+			__( 'Boat Details Page Layout', 'boat-booking-core' ),
+			array( $this, 'render_boat_detail_section' ),
+			'boat-booking-settings-boat-detail'
+		);
+
+		add_settings_field(
+			'bbc_detail_sections_order',
+			__( 'Section Order & Visibility', 'boat-booking-core' ),
+			array( $this, 'render_sections_order_field' ),
+			'boat-booking-settings-boat-detail',
+			'bbc_boat_detail_section'
+		);
+
+		add_settings_field(
+			'bbc_detail_hide_specs',
+			__( 'Hide Specs Bar', 'boat-booking-core' ),
+			array( $this, 'render_checkbox_field' ),
+			'boat-booking-settings-boat-detail',
+			'bbc_boat_detail_section',
+			array(
+				'label_for' => 'bbc_detail_hide_specs',
+				'option_name' => 'bbc_boat_detail_settings',
+				'field_name' => 'hide_specs_bar',
+				'label' => __( 'Hide the quick specs bar below the hero section', 'boat-booking-core' ),
+			)
+		);
+
+		add_settings_field(
+			'bbc_detail_hide_related',
+			__( 'Hide Related Vessels', 'boat-booking-core' ),
+			array( $this, 'render_checkbox_field' ),
+			'boat-booking-settings-boat-detail',
+			'bbc_boat_detail_section',
+			array(
+				'label_for' => 'bbc_detail_hide_related',
+				'option_name' => 'bbc_boat_detail_settings',
+				'field_name' => 'hide_related',
+				'label' => __( 'Hide the "Related Vessels" section at the bottom', 'boat-booking-core' ),
+			)
+		);
+
 		// Stripe Settings
 		register_setting( 'bbc_stripe_settings', 'bbc_stripe_settings', array( $this, 'sanitize_stripe_settings' ) );
 
@@ -447,15 +585,30 @@ class Settings {
 		);
 
 		add_settings_field(
-			'bbc_paypal_email',
-			__( 'PayPal Email', 'boat-booking-core' ),
+			'bbc_paypal_sandbox_email',
+			__( 'Sandbox PayPal Email', 'boat-booking-core' ),
 			array( $this, 'render_text_field' ),
 			'boat-booking-settings-payments',
 			'bbc_paypal_section',
 			array(
 				'option_name' => 'bbc_paypal_settings',
-				'field_name' => 'email',
+				'field_name' => 'sandbox_email',
 				'type' => 'email',
+				'description' => __( 'Your PayPal sandbox (test) business email address.', 'boat-booking-core' ),
+			)
+		);
+
+		add_settings_field(
+			'bbc_paypal_live_email',
+			__( 'Live PayPal Email', 'boat-booking-core' ),
+			array( $this, 'render_text_field' ),
+			'boat-booking-settings-payments',
+			'bbc_paypal_section',
+			array(
+				'option_name' => 'bbc_paypal_settings',
+				'field_name' => 'live_email',
+				'type' => 'email',
+				'description' => __( 'Your PayPal live (production) business email address.', 'boat-booking-core' ),
 			)
 		);
 
@@ -533,6 +686,51 @@ class Settings {
 				'label' => __( 'Delete all data when uninstalling the plugin (boats, bookings, settings)', 'boat-booking-core' ),
 			)
 		);
+
+		// Search Form Settings
+		register_setting( 'bbc_search_form_settings', 'bbc_search_form_settings', array( $this, 'sanitize_search_form_settings' ) );
+
+		add_settings_section(
+			'bbc_search_form_section',
+			__( 'Search Form Configuration', 'boat-booking-core' ),
+			array( $this, 'render_search_form_section' ),
+			'boat-booking-settings-search-form'
+		);
+
+		add_settings_field(
+			'bbc_search_bg_style',
+			__( 'Form Background', 'boat-booking-core' ),
+			array( $this, 'render_search_bg_style' ),
+			'boat-booking-settings-search-form',
+			'bbc_search_form_section'
+		);
+
+		add_settings_field(
+			'bbc_search_button_text',
+			__( 'Search Button Label', 'boat-booking-core' ),
+			array( $this, 'render_search_button_text' ),
+			'boat-booking-settings-search-form',
+			'bbc_search_form_section'
+		);
+
+		add_settings_field(
+			'bbc_search_fields_config',
+			__( 'Form Fields', 'boat-booking-core' ),
+			array( $this, 'render_search_fields_config' ),
+			'boat-booking-settings-search-form',
+			'bbc_search_form_section'
+		);
+	}
+
+	/**
+	 * Return the default field configuration
+	 */
+	public static function get_default_search_fields() {
+		return array(
+			array( 'enabled' => '1', 'label' => 'Destination', 'name' => 'location',  'type' => 'text',   'placeholder' => 'Where to?',    'icon' => 'location', 'options_source' => ''            ),
+			array( 'enabled' => '1', 'label' => 'Dates',       'name' => 'dates',     'type' => 'date',   'placeholder' => 'Select dates', 'icon' => 'calendar', 'options_source' => ''            ),
+			array( 'enabled' => '1', 'label' => 'Guests',      'name' => 'guests',    'type' => 'select', 'placeholder' => 'How many?',    'icon' => 'guests',   'options_source' => 'guests_list' ),
+		);
 	}
 
 	/**
@@ -540,7 +738,7 @@ class Settings {
 	 */
 	public function sanitize_page_settings( $input ) {
 		$sanitized = array();
-		$page_fields = array( 'search_results_page', 'thank_you_page', 'confirmation_page', 'cancellation_page', 'payment_redirect_page' );
+		$page_fields = array( 'search_results_page', 'thank_you_page', 'confirmation_page', 'cancellation_page', 'payment_redirect_page', 'addon_upsell_page', 'package_booking_page' );
 		
 		foreach ( $page_fields as $field ) {
 			if ( isset( $input[ $field ] ) ) {
@@ -611,11 +809,12 @@ class Settings {
 	 */
 	public function sanitize_paypal_settings( $input ) {
 		$sanitized = array();
-		
-		$sanitized['enabled'] = ! empty( $input['enabled'] ) ? 1 : 0;
-		$sanitized['sandbox'] = ! empty( $input['sandbox'] ) ? 1 : 0;
-		$sanitized['email'] = isset( $input['email'] ) ? sanitize_email( $input['email'] ) : '';
-		
+
+		$sanitized['enabled']       = ! empty( $input['enabled'] ) ? 1 : 0;
+		$sanitized['sandbox']       = ! empty( $input['sandbox'] ) ? 1 : 0;
+		$sanitized['sandbox_email'] = isset( $input['sandbox_email'] ) ? sanitize_email( $input['sandbox_email'] ) : '';
+		$sanitized['live_email']    = isset( $input['live_email'] ) ? sanitize_email( $input['live_email'] ) : '';
+
 		return $sanitized;
 	}
 
@@ -639,6 +838,126 @@ class Settings {
 	}
 
 	/**
+	 * Sanitize general settings
+	 */
+	public function sanitize_general_settings( $input ) {
+		$sanitized = array();
+
+		$allowed_currencies = array( 'USD', 'EUR', 'GBP', 'AUD', 'CAD', 'CHF', 'JPY', 'SGD', 'NZD' );
+		$sanitized['currency'] = isset( $input['currency'] ) && in_array( $input['currency'], $allowed_currencies, true )
+			? $input['currency']
+			: 'USD';
+
+		$sanitized['addons_timing'] = isset( $input['addons_timing'] ) && $input['addons_timing'] === 'post_booking'
+			? 'post_booking'
+			: 'during_booking';
+
+		// Boat types
+		$sanitized['boat_types'] = array();
+		if ( ! empty( $input['boat_types'] ) && is_array( $input['boat_types'] ) ) {
+			foreach ( $input['boat_types'] as $bt ) {
+				$val   = sanitize_key( $bt['value'] ?? '' );
+				$label = sanitize_text_field( $bt['label'] ?? '' );
+				if ( $val && $label ) {
+					$sanitized['boat_types'][] = array( 'value' => $val, 'label' => $label );
+				}
+			}
+		}
+
+		// Enabled payment gateways
+		$sanitized['enabled_gateways'] = array();
+		foreach ( array( 'stripe', 'paypal', 'manual' ) as $gw ) {
+			if ( ! empty( $input['enabled_gateways'][ $gw ] ) ) {
+				$sanitized['enabled_gateways'][ $gw ] = '1';
+			}
+		}
+
+		return $sanitized;
+	}
+
+	/**
+	 * Render general section description
+	 */
+	public function render_general_section() {
+		echo '<p>' . __( 'Configure general plugin settings including currency and add-on display options.', 'boat-booking-core' ) . '</p>';
+	}
+
+	/**
+	 * Render add-ons timing field
+	 */
+	public function render_addons_timing_field() {
+		$settings = get_option( 'bbc_general_settings', array() );
+		$timing = isset( $settings['addons_timing'] ) ? $settings['addons_timing'] : 'during_booking';
+		?>
+		<fieldset>
+			<label style="display:block; margin-bottom:8px;">
+				<input type="radio" name="bbc_general_settings[addons_timing]" value="during_booking" <?php checked( $timing, 'during_booking' ); ?>>
+				<?php _e( '<strong>During booking</strong> — Add-ons are shown inside the booking form before payment. Customers choose extras as part of the booking process.', 'boat-booking-core' ); ?>
+			</label>
+			<label style="display:block;">
+				<input type="radio" name="bbc_general_settings[addons_timing]" value="post_booking" <?php checked( $timing, 'post_booking' ); ?>>
+				<?php _e( '<strong>After payment (upsell)</strong> — Add-ons are shown on a separate page after the customer completes payment. Customers pay for add-ons in a second checkout. Requires the "Add-on Upsell Page" to be configured above.', 'boat-booking-core' ); ?>
+			</label>
+		</fieldset>
+		<?php
+	}
+
+	/**
+	 * Render boat types repeater field
+	 */
+	public function render_boat_types_field() {
+		$settings = get_option( 'bbc_general_settings', array() );
+		$types    = ! empty( $settings['boat_types'] ) ? $settings['boat_types'] : array(
+			array( 'value' => 'yacht',   'label' => 'Yacht' ),
+			array( 'value' => 'boat',    'label' => 'Boat' ),
+			array( 'value' => 'pontoon', 'label' => 'Pontoon' ),
+			array( 'value' => 'jet_ski', 'label' => 'Jet Ski' ),
+		);
+		?>
+		<table class="widefat" style="max-width:600px;">
+			<thead>
+				<tr>
+					<th><?php _e( 'Value (slug)', 'boat-booking-core' ); ?></th>
+					<th><?php _e( 'Label (displayed)', 'boat-booking-core' ); ?></th>
+					<th></th>
+				</tr>
+			</thead>
+			<tbody id="bbc-boat-types-body">
+				<?php foreach ( $types as $i => $bt ) : ?>
+				<tr class="bbc-boat-type-row">
+					<td><input type="text" name="bbc_general_settings[boat_types][<?php echo $i; ?>][value]" value="<?php echo esc_attr( $bt['value'] ); ?>" class="regular-text" placeholder="e.g. pontoon"></td>
+					<td><input type="text" name="bbc_general_settings[boat_types][<?php echo $i; ?>][label]" value="<?php echo esc_attr( $bt['label'] ); ?>" class="regular-text" placeholder="e.g. Pontoon"></td>
+					<td><button type="button" class="button bbc-boat-type-remove"><?php _e( 'Remove', 'boat-booking-core' ); ?></button></td>
+				</tr>
+				<?php endforeach; ?>
+			</tbody>
+		</table>
+		<p><button type="button" class="button bbc-boat-type-add"><?php _e( '+ Add Boat Type', 'boat-booking-core' ); ?></button></p>
+		<p class="description"><?php _e( 'Define the boat types shown in the search form and boat type dropdowns.', 'boat-booking-core' ); ?></p>
+		<?php
+	}
+
+	/**
+	 * Render enabled payment gateways checkboxes
+	 */
+	public function render_enabled_gateways_field() {
+		$settings = get_option( 'bbc_general_settings', array() );
+		$enabled  = isset( $settings['enabled_gateways'] ) ? $settings['enabled_gateways'] : array( 'stripe' => '1', 'paypal' => '1', 'manual' => '1' );
+		$gateways = array(
+			'stripe' => __( 'Stripe (Credit/Debit Card)', 'boat-booking-core' ),
+			'paypal' => __( 'PayPal', 'boat-booking-core' ),
+			'manual' => __( 'Pay at Location', 'boat-booking-core' ),
+		);
+		foreach ( $gateways as $slug => $label ) : ?>
+		<label style="display:block; margin-bottom:6px;">
+			<input type="checkbox" name="bbc_general_settings[enabled_gateways][<?php echo esc_attr( $slug ); ?>]" value="1" <?php checked( ! empty( $enabled[ $slug ] ) ); ?>>
+			<?php echo esc_html( $label ); ?>
+		</label>
+		<?php endforeach;
+		echo '<p class="description">' . __( 'Choose which payment options appear at checkout. Gateways must also be configured in the Payments tab.', 'boat-booking-core' ) . '</p>';
+	}
+
+	/**
 	 * Sanitize advanced settings
 	 */
 	public function sanitize_advanced_settings( $input ) {
@@ -647,6 +966,114 @@ class Settings {
 		$sanitized['delete_data_on_uninstall'] = ! empty( $input['delete_data_on_uninstall'] ) ? 1 : 0;
 		
 		return $sanitized;
+	}
+
+	/**
+	 * Sanitize boat detail settings
+	 */
+	public function sanitize_boat_detail_settings( $input ) {
+		$sanitized = array();
+
+		$allowed_sections = array( 'description', 'amenities', 'captain', 'reviews' );
+
+		// Sections order
+		$sanitized['sections_order'] = array();
+		if ( ! empty( $input['sections_order'] ) && is_array( $input['sections_order'] ) ) {
+			foreach ( $input['sections_order'] as $s ) {
+				$s = sanitize_key( $s );
+				if ( in_array( $s, $allowed_sections, true ) ) {
+					$sanitized['sections_order'][] = $s;
+				}
+			}
+		}
+		if ( empty( $sanitized['sections_order'] ) ) {
+			$sanitized['sections_order'] = $allowed_sections;
+		}
+
+		// Hidden sections
+		$sanitized['hidden_sections'] = array();
+		if ( ! empty( $input['hidden_sections'] ) && is_array( $input['hidden_sections'] ) ) {
+			foreach ( $input['hidden_sections'] as $s ) {
+				$s = sanitize_key( $s );
+				if ( in_array( $s, $allowed_sections, true ) ) {
+					$sanitized['hidden_sections'][] = $s;
+				}
+			}
+		}
+
+		$sanitized['hide_specs_bar']  = ! empty( $input['hide_specs_bar'] ) ? 1 : 0;
+		$sanitized['hide_related']    = ! empty( $input['hide_related'] ) ? 1 : 0;
+
+		return $sanitized;
+	}
+
+	/**
+	 * Render boat detail section description
+	 */
+	public function render_boat_detail_section() {
+		echo '<p>' . __( 'Control the layout of the single boat/yacht details page. Drag sections to reorder, and uncheck to hide.', 'boat-booking-core' ) . '</p>';
+	}
+
+	/**
+	 * Render sections order + visibility field (sortable with checkboxes)
+	 */
+	public function render_sections_order_field() {
+		$settings = get_option( 'bbc_boat_detail_settings', array() );
+		$order    = ! empty( $settings['sections_order'] )
+			? $settings['sections_order']
+			: array( 'description', 'amenities', 'captain', 'reviews' );
+		$hidden   = ! empty( $settings['hidden_sections'] ) ? $settings['hidden_sections'] : array();
+
+		$labels = array(
+			'description' => __( 'Description / Overview', 'boat-booking-core' ),
+			'amenities'   => __( 'Onboard Amenities', 'boat-booking-core' ),
+			'captain'     => __( 'Meet Your Captain', 'boat-booking-core' ),
+			'reviews'     => __( 'Guest Reviews', 'boat-booking-core' ),
+		);
+		?>
+		<div id="bbc-sections-sortable" style="max-width:500px;">
+			<?php foreach ( $order as $i => $section ) :
+				$is_hidden = in_array( $section, $hidden, true );
+				$label     = isset( $labels[ $section ] ) ? $labels[ $section ] : ucfirst( $section );
+			?>
+			<div class="bbc-section-item" style="display:flex;align-items:center;gap:10px;padding:10px 14px;margin-bottom:6px;background:#f6f7f7;border:1px solid #c3c4c7;border-radius:4px;cursor:grab;">
+				<span class="dashicons dashicons-menu" style="color:#787c82;cursor:grab;"></span>
+				<input type="hidden" name="bbc_boat_detail_settings[sections_order][<?php echo $i; ?>]" value="<?php echo esc_attr( $section ); ?>">
+				<label style="flex:1;margin:0;cursor:pointer;">
+					<input type="checkbox" name="bbc_boat_detail_settings[hidden_sections][]" value="<?php echo esc_attr( $section ); ?>" <?php checked( $is_hidden ); ?> style="margin-right:6px;">
+					<span style="<?php echo $is_hidden ? 'text-decoration:line-through;color:#787c82;' : ''; ?>"><?php echo esc_html( $label ); ?></span>
+					<small style="color:#787c82;"> — <?php echo $is_hidden ? __( 'Hidden', 'boat-booking-core' ) : __( 'Visible', 'boat-booking-core' ); ?></small>
+				</label>
+			</div>
+			<?php endforeach; ?>
+		</div>
+		<p class="description"><?php _e( 'Drag to reorder. Check the box to <strong>hide</strong> a section. Unchecked sections are visible.', 'boat-booking-core' ); ?></p>
+		<script>
+		jQuery(document).ready(function($) {
+			if ($.fn.sortable) {
+				$('#bbc-sections-sortable').sortable({
+					handle: '.dashicons-menu',
+					update: function() {
+						$(this).find('.bbc-section-item').each(function(i) {
+							$(this).find('input[type="hidden"]').attr('name', 'bbc_boat_detail_settings[sections_order][' + i + ']');
+						});
+					}
+				});
+			}
+			$('#bbc-sections-sortable').on('change', 'input[type="checkbox"]', function() {
+				var $label = $(this).next('span');
+				var $small = $label.next('small');
+				if ($(this).is(':checked')) {
+					$label.css({'text-decoration':'line-through','color':'#787c82'});
+					$small.text(' — <?php echo esc_js( __( 'Hidden', 'boat-booking-core' ) ); ?>');
+				} else {
+					$label.css({'text-decoration':'none','color':''});
+					$small.text(' — <?php echo esc_js( __( 'Visible', 'boat-booking-core' ) ); ?>');
+				}
+			});
+		});
+		</script>
+		<?php
 	}
 
 	/**
@@ -753,14 +1180,18 @@ class Settings {
 	 */
 	public function render_text_field( $args ) {
 		$option_name = $args['option_name'];
-		$field_name = $args['field_name'];
-		$type = isset( $args['type'] ) ? $args['type'] : 'text';
-		$default = isset( $args['default'] ) ? $args['default'] : '';
-		
+		$field_name  = $args['field_name'];
+		$type        = isset( $args['type'] ) ? $args['type'] : 'text';
+		$default     = isset( $args['default'] ) ? $args['default'] : '';
+		$description = isset( $args['description'] ) ? $args['description'] : '';
+
 		$options = get_option( $option_name, array() );
-		$value = isset( $options[ $field_name ] ) ? $options[ $field_name ] : $default;
-		
+		$value   = isset( $options[ $field_name ] ) ? $options[ $field_name ] : $default;
+
 		echo '<input type="' . esc_attr( $type ) . '" name="' . esc_attr( $option_name . '[' . $field_name . ']' ) . '" value="' . esc_attr( $value ) . '" class="regular-text" />';
+		if ( $description ) {
+			echo '<p class="description">' . esc_html( $description ) . '</p>';
+		}
 	}
 
 	/**
@@ -804,7 +1235,46 @@ class Settings {
 	 * Render Stripe section
 	 */
 	public function render_stripe_section() {
-		echo '<p>' . __( 'Configure Stripe payment gateway. You can get your API keys from your Stripe Dashboard.', 'boat-booking-core' ) . '</p>';
+		$webhook_url = add_query_arg( 'bbc-stripe-webhook', '1', home_url( '/' ) );
+		?>
+		<p><?php _e( 'Configure Stripe payment gateway. You can get your API keys from your Stripe Dashboard.', 'boat-booking-core' ); ?></p>
+
+		<div style="background:#f0f6fc;border:1px solid #c3d9f0;border-radius:6px;padding:16px 18px;margin:8px 0 18px;">
+			<p style="margin:0 0 8px;font-weight:600;color:#1d2327;">
+				<?php _e( 'Your Webhook Endpoint URL', 'boat-booking-core' ); ?>
+			</p>
+			<p style="margin:0 0 10px;color:#646970;font-size:13px;">
+				<?php _e( 'Copy this URL and paste it into <strong>Stripe Dashboard → Developers → Webhooks → Add endpoint</strong>. Then paste the generated signing secret below.', 'boat-booking-core' ); ?>
+			</p>
+			<div style="display:flex;align-items:center;gap:8px;">
+				<input
+					type="text"
+					id="bbc-stripe-webhook-url"
+					value="<?php echo esc_attr( $webhook_url ); ?>"
+					readonly
+					style="flex:1;font-family:monospace;font-size:13px;background:#fff;border:1px solid #c3c4c7;border-radius:4px;padding:6px 10px;color:#1d2327;"
+				/>
+				<button
+					type="button"
+					id="bbc-copy-webhook-url"
+					class="button"
+					style="white-space:nowrap;"
+					onclick="
+						var el = document.getElementById('bbc-stripe-webhook-url');
+						el.select();
+						document.execCommand('copy');
+						var btn = document.getElementById('bbc-copy-webhook-url');
+						btn.textContent = '<?php esc_attr_e( 'Copied!', 'boat-booking-core' ); ?>';
+						btn.style.color = '#00a32a';
+						setTimeout(function(){ btn.textContent = '<?php esc_attr_e( 'Copy URL', 'boat-booking-core' ); ?>'; btn.style.color = ''; }, 2000);
+					"
+				><?php _e( 'Copy URL', 'boat-booking-core' ); ?></button>
+			</div>
+			<p style="margin:10px 0 0;color:#646970;font-size:12px;">
+				<?php _e( 'Recommended events to listen to: <code>checkout.session.completed</code>, <code>payment_intent.payment_failed</code>', 'boat-booking-core' ); ?>
+			</p>
+		</div>
+		<?php
 	}
 
 	/**
@@ -826,6 +1296,32 @@ class Settings {
 	 */
 	public function render_advanced_section() {
 		echo '<p>' . __( 'Advanced plugin settings. Use with caution.', 'boat-booking-core' ) . '</p>';
+	}
+
+	/**
+	 * Handle payment settings save (both Stripe + PayPal in one submission)
+	 */
+	public function handle_save_payment_settings() {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( __( 'Permission denied', 'boat-booking-core' ) );
+		}
+
+		check_admin_referer( 'bbc_save_payment_settings', 'bbc_payment_nonce' );
+
+		// Save Stripe settings
+		if ( isset( $_POST['bbc_stripe_settings'] ) ) {
+			$stripe_input = $_POST['bbc_stripe_settings'];
+			update_option( 'bbc_stripe_settings', $this->sanitize_stripe_settings( $stripe_input ) );
+		}
+
+		// Save PayPal settings
+		if ( isset( $_POST['bbc_paypal_settings'] ) ) {
+			$paypal_input = $_POST['bbc_paypal_settings'];
+			update_option( 'bbc_paypal_settings', $this->sanitize_paypal_settings( $paypal_input ) );
+		}
+
+		wp_redirect( admin_url( 'admin.php?page=boat-booking-settings&tab=payments&message=settings_saved' ) );
+		exit;
 	}
 
 	/**
@@ -856,6 +1352,7 @@ class Settings {
 				'confirmation' => 'confirmation_page',
 				'cancellation' => 'cancellation_page',
 				'payment_redirect' => 'payment_redirect_page',
+				'addon_upsell' => 'addon_upsell_page',
 			);
 			
 			if ( isset( $field_map[ $page_type ] ) ) {
@@ -894,6 +1391,11 @@ class Settings {
 				'title' => __( 'Payment Processing', 'boat-booking-core' ),
 				'slug' => 'payment-processing',
 				'content' => $this->get_payment_redirect_page_content(),
+			),
+			'addon_upsell' => array(
+				'title' => __( 'Booking Extras', 'boat-booking-core' ),
+				'slug' => 'booking-extras',
+				'content' => '[bbc_addon_upsell]',
 			),
 		);
 		
@@ -1020,6 +1522,199 @@ class Settings {
 <!-- /wp:paragraph -->
 </div>
 <!-- /wp:group -->';
+	}
+
+	/**
+	 * Render search form section description
+	 */
+	public function render_search_form_section() {
+		echo '<p>' . __( 'Control which fields appear in the [boat_search] form, their order, visual style, and icons.', 'boat-booking-core' ) . '</p>';
+	}
+
+	/**
+	 * Render background style radio buttons
+	 */
+	public function render_search_bg_style() {
+		$opts  = get_option( 'bbc_search_form_settings', [] );
+		$value = ! empty( $opts['bg_style'] ) ? $opts['bg_style'] : 'glass';
+		$options = [
+			'glass'       => __( 'Glassmorphism (dark blur)', 'boat-booking-core' ),
+			'transparent' => __( 'Transparent (no background)', 'boat-booking-core' ),
+			'plain'       => __( 'Plain (solid white card)', 'boat-booking-core' ),
+		];
+		foreach ( $options as $key => $label ) {
+			$checked = $value === $key ? 'checked' : '';
+			echo '<label style="display:block;margin-bottom:6px;">';
+			echo '<input type="radio" name="bbc_search_form_settings[bg_style]" value="' . esc_attr( $key ) . '" ' . $checked . '> ';
+			echo esc_html( $label );
+			echo '</label>';
+		}
+	}
+
+	/**
+	 * Render button text input
+	 */
+	public function render_search_button_text() {
+		$opts  = get_option( 'bbc_search_form_settings', [] );
+		$value = isset( $opts['button_text'] ) && $opts['button_text'] !== '' ? $opts['button_text'] : __( 'Search Fleet', 'boat-booking-core' );
+		echo '<input type="text" name="bbc_search_form_settings[button_text]" value="' . esc_attr( $value ) . '" class="regular-text">';
+		echo '<p class="description">' . __( 'Text displayed on the search form submit button.', 'boat-booking-core' ) . '</p>';
+	}
+
+	/**
+	 * Render repeater UI for per-field configuration
+	 */
+	public function render_search_fields_config() {
+		$opts   = get_option( 'bbc_search_form_settings', [] );
+		$fields = ! empty( $opts['fields'] ) && is_array( $opts['fields'] ) ? $opts['fields'] : self::get_default_search_fields();
+
+		$types = [
+			'text'   => __( 'Text input', 'boat-booking-core' ),
+			'select' => __( 'Dropdown', 'boat-booking-core' ),
+			'date'   => __( 'Date picker', 'boat-booking-core' ),
+			'number' => __( 'Number', 'boat-booking-core' ),
+		];
+		$icons = [
+			''         => __( '— None —', 'boat-booking-core' ),
+			'boat'     => __( 'Boat / Anchor', 'boat-booking-core' ),
+			'location' => __( 'Map pin', 'boat-booking-core' ),
+			'calendar' => __( 'Calendar', 'boat-booking-core' ),
+			'guests'   => __( 'People / Guests', 'boat-booking-core' ),
+			'search'   => __( 'Search', 'boat-booking-core' ),
+			'clock'    => __( 'Clock', 'boat-booking-core' ),
+		];
+		$sources = [
+			''            => __( '— None (free input) —', 'boat-booking-core' ),
+			'boat_types'  => __( 'Boat Types', 'boat-booking-core' ),
+			'guests_list' => __( 'Guests 1–20', 'boat-booking-core' ),
+		];
+
+		echo '<div id="bbc-search-fields-repeater" style="max-width:1100px;">';
+		echo '<table class="widefat striped" style="margin-top:6px;">';
+		echo '<thead><tr>';
+		echo '<th style="width:40px;">' . __( 'On', 'boat-booking-core' ) . '</th>';
+		echo '<th>' . __( 'Label', 'boat-booking-core' ) . '</th>';
+		echo '<th>' . __( 'Field Name', 'boat-booking-core' ) . '</th>';
+		echo '<th>' . __( 'Type', 'boat-booking-core' ) . '</th>';
+		echo '<th>' . __( 'Placeholder', 'boat-booking-core' ) . '</th>';
+		echo '<th>' . __( 'Icon', 'boat-booking-core' ) . '</th>';
+		echo '<th>' . __( 'Options Source', 'boat-booking-core' ) . '</th>';
+		echo '<th style="width:70px;"></th>';
+		echo '</tr></thead>';
+		echo '<tbody class="bbc-fields-rows">';
+
+		$i = 0;
+		foreach ( $fields as $f ) {
+			$this->render_search_field_row( $i, $f, $types, $icons, $sources, false );
+			$i++;
+		}
+		echo '</tbody></table>';
+
+		echo '<p style="margin-top:10px;"><button type="button" class="button button-secondary" id="bbc-add-search-field">+ ' . __( 'Add Field', 'boat-booking-core' ) . '</button></p>';
+		echo '<p class="description">' . __( 'Drag rows into the order you want fields to appear on the form (order is saved top-to-bottom). Toggle "On" to show/hide a field, change the label/placeholder, rename the HTML field name, switch field type, pick an icon, and choose an options source for dropdowns.', 'boat-booking-core' ) . '</p>';
+
+		// Hidden template row for JS cloning
+		echo '<script type="text/html" id="bbc-search-field-row-tpl">';
+		$this->render_search_field_row( '__INDEX__', [
+			'enabled' => '1', 'label' => '', 'name' => '', 'type' => 'text',
+			'placeholder' => '', 'icon' => '', 'options_source' => '',
+		], $types, $icons, $sources, true );
+		echo '</script>';
+
+		echo '</div>';
+	}
+
+	/**
+	 * Render a single repeater row (also used for JS template)
+	 */
+	protected function render_search_field_row( $i, $f, $types, $icons, $sources, $is_template = false ) {
+		$f = wp_parse_args( (array) $f, [
+			'enabled' => '1', 'label' => '', 'name' => '', 'type' => 'text',
+			'placeholder' => '', 'icon' => '', 'options_source' => '',
+		] );
+		$base = 'bbc_search_form_settings[fields][' . $i . ']';
+		$checked = ! empty( $f['enabled'] ) ? 'checked' : '';
+
+		echo '<tr class="bbc-field-row-admin" data-index="' . esc_attr( $i ) . '">';
+		echo '<td style="text-align:center;"><input type="checkbox" name="' . esc_attr( $base ) . '[enabled]" value="1" ' . $checked . '></td>';
+		echo '<td><input type="text" name="' . esc_attr( $base ) . '[label]" value="' . esc_attr( $f['label'] ) . '" class="regular-text" style="width:100%;"></td>';
+		echo '<td><input type="text" name="' . esc_attr( $base ) . '[name]" value="' . esc_attr( $f['name'] ) . '" class="regular-text" style="width:100%;" pattern="[a-z0-9_]+"></td>';
+
+		echo '<td><select name="' . esc_attr( $base ) . '[type]" style="width:100%;">';
+		foreach ( $types as $tv => $tl ) {
+			$sel = $f['type'] === $tv ? 'selected' : '';
+			echo '<option value="' . esc_attr( $tv ) . '" ' . $sel . '>' . esc_html( $tl ) . '</option>';
+		}
+		echo '</select></td>';
+
+		echo '<td><input type="text" name="' . esc_attr( $base ) . '[placeholder]" value="' . esc_attr( $f['placeholder'] ) . '" class="regular-text" style="width:100%;"></td>';
+
+		echo '<td><select name="' . esc_attr( $base ) . '[icon]" style="width:100%;">';
+		foreach ( $icons as $iv => $il ) {
+			$sel = $f['icon'] === $iv ? 'selected' : '';
+			echo '<option value="' . esc_attr( $iv ) . '" ' . $sel . '>' . esc_html( $il ) . '</option>';
+		}
+		echo '</select></td>';
+
+		echo '<td><select name="' . esc_attr( $base ) . '[options_source]" style="width:100%;">';
+		foreach ( $sources as $sv => $sl ) {
+			$sel = $f['options_source'] === $sv ? 'selected' : '';
+			echo '<option value="' . esc_attr( $sv ) . '" ' . $sel . '>' . esc_html( $sl ) . '</option>';
+		}
+		echo '</select></td>';
+
+		echo '<td style="text-align:center;"><button type="button" class="button button-link-delete bbc-remove-field" title="' . esc_attr__( 'Remove', 'boat-booking-core' ) . '">&times;</button></td>';
+		echo '</tr>';
+	}
+
+	/**
+	 * Sanitize search form settings
+	 */
+	public function sanitize_search_form_settings( $input ) {
+		$clean = [];
+
+		// Background style
+		$bg = isset( $input['bg_style'] ) ? $input['bg_style'] : 'glass';
+		$clean['bg_style'] = in_array( $bg, [ 'glass', 'transparent', 'plain' ], true ) ? $bg : 'glass';
+
+		// Button text
+		$clean['button_text'] = isset( $input['button_text'] ) ? sanitize_text_field( $input['button_text'] ) : __( 'Search Fleet', 'boat-booking-core' );
+
+		// Fields repeater
+		$allowed_types   = [ 'text', 'select', 'date', 'number' ];
+		$allowed_icons   = [ '', 'boat', 'location', 'calendar', 'guests', 'search', 'clock' ];
+		$allowed_sources = [ '', 'boat_types', 'guests_list' ];
+
+		$fields = [];
+		if ( ! empty( $input['fields'] ) && is_array( $input['fields'] ) ) {
+			foreach ( $input['fields'] as $row ) {
+				if ( ! is_array( $row ) ) continue;
+
+				$name = isset( $row['name'] ) ? sanitize_key( $row['name'] ) : '';
+				if ( $name === '' ) continue; // require a field name
+
+				$type = isset( $row['type'] ) && in_array( $row['type'], $allowed_types, true ) ? $row['type'] : 'text';
+				$icon = isset( $row['icon'] ) && in_array( $row['icon'], $allowed_icons, true ) ? $row['icon'] : '';
+				$src  = isset( $row['options_source'] ) && in_array( $row['options_source'], $allowed_sources, true ) ? $row['options_source'] : '';
+
+				$fields[] = [
+					'enabled'        => ! empty( $row['enabled'] ) ? '1' : '0',
+					'label'          => isset( $row['label'] ) ? sanitize_text_field( $row['label'] ) : '',
+					'name'           => $name,
+					'type'           => $type,
+					'placeholder'    => isset( $row['placeholder'] ) ? sanitize_text_field( $row['placeholder'] ) : '',
+					'icon'           => $icon,
+					'options_source' => $src,
+				];
+			}
+		}
+
+		if ( empty( $fields ) ) {
+			$fields = self::get_default_search_fields();
+		}
+		$clean['fields'] = $fields;
+
+		return $clean;
 	}
 
 	/**

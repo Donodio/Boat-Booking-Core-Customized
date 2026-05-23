@@ -258,13 +258,7 @@ class SearchHandler
 				$max_guests = get_post_meta($boat_id, '_bbc_max_guests', true);
 				$cabins = get_post_meta($boat_id, '_bbc_cabins', true);
 
-				$boat_types = array(
-					'yacht' => __('Yacht', 'boat-booking-core'),
-					'sailboat' => __('Sailboat', 'boat-booking-core'),
-					'catamaran' => __('Catamaran', 'boat-booking-core'),
-					'motorboat' => __('Motorboat', 'boat-booking-core'),
-					'fishing' => __('Fishing Boat', 'boat-booking-core'),
-				);
+				$boat_types = bbc_get_boat_types_assoc();
 				$boat_type_label = isset($boat_types[$boat_type_val]) ? $boat_types[$boat_type_val] : '';
 
 				$main_image = get_the_post_thumbnail_url($boat_id, 'medium_large');
@@ -358,24 +352,99 @@ class SearchHandler
 	public function render_search_form($atts)
 	{
 		$atts = shortcode_atts(array(
+			'layout'        => 'horizontal',
+			'button_text'   => '',
+			'results_page'  => '',
 			'show_location' => 'yes',
-			'show_type' => 'yes',
-			'show_dates' => 'yes',
-			'layout' => 'horizontal',
-			'button_text' => __('Search', 'boat-booking-core'),
-			'results_page' => '',
+			'show_type'     => 'yes',
+			'show_dates'    => 'yes',
+			'show_guests'   => 'yes',
 		), $atts);
 
-		$layout_class = $atts['layout'] === 'vertical' ? 'layout-vertical' : 'layout-horizontal';
-		$unique_id = 'bbc-search-' . uniqid();
+		// Read admin search form settings
+		$s = get_option('bbc_search_form_settings', []);
 
-		$boat_types = array(
-			'yacht' => __('Yacht', 'boat-booking-core'),
-			'sailboat' => __('Sailboat', 'boat-booking-core'),
-			'catamaran' => __('Catamaran', 'boat-booking-core'),
-			'motorboat' => __('Motorboat', 'boat-booking-core'),
-			'fishing' => __('Fishing Boat', 'boat-booking-core'),
-		);
+		// Default button text (shortcode att > saved setting > "Search Fleet")
+		if (!empty($atts['button_text'])) {
+			$button_text = $atts['button_text'];
+		} elseif (!empty($s['button_text'])) {
+			$button_text = $s['button_text'];
+		} else {
+			$button_text = __('Search Fleet', 'boat-booking-core');
+		}
+
+		// Fields — fall back to defaults if not configured
+		if (!empty($s['fields']) && is_array($s['fields'])) {
+			$fields = $s['fields'];
+		} elseif (class_exists('\BoatBookingCore\Admin\Settings')) {
+			$fields = \BoatBookingCore\Admin\Settings::get_default_search_fields();
+		} else {
+			$fields = array();
+		}
+
+		// Apply Elementor show/hide toggles — these control presence independently of the admin repeater.
+		// show_X='no' removes the matching field; show_X='yes' ensures one exists (adds a default row if missing).
+		$has_field = function ($name) use (&$fields) {
+			foreach ($fields as $f) {
+				if (!empty($f['name']) && $f['name'] === $name) return true;
+			}
+			return false;
+		};
+		$ensure_field = function ($defaults) use (&$fields, $has_field) {
+			if (!$has_field($defaults['name'])) {
+				$fields[] = $defaults;
+			} else {
+				// Force enabled if it exists but is disabled
+				foreach ($fields as &$f) {
+					if (!empty($f['name']) && $f['name'] === $defaults['name']) {
+						$f['enabled'] = '1';
+					}
+				}
+				unset($f);
+			}
+		};
+		$remove_field = function ($name) use (&$fields) {
+			$fields = array_values(array_filter($fields, function ($f) use ($name) {
+				return empty($f['name']) || $f['name'] !== $name;
+			}));
+		};
+
+		if ($atts['show_location'] === 'no') {
+			$remove_field('location');
+		} else {
+			$ensure_field(['enabled'=>'1','label'=>'Destination','name'=>'location','type'=>'text','placeholder'=>'Where to?','icon'=>'location','options_source'=>'']);
+		}
+		if ($atts['show_type'] === 'no') {
+			$remove_field('boat_type');
+		} else {
+			$ensure_field(['enabled'=>'1','label'=>'Boat Type','name'=>'boat_type','type'=>'select','placeholder'=>'All Types','icon'=>'boat','options_source'=>'boat_types']);
+		}
+		if ($atts['show_dates'] === 'no') {
+			$remove_field('dates');
+			$remove_field('date_from');
+			$remove_field('date_to');
+			// also remove any other date-typed field
+			$fields = array_values(array_filter($fields, function ($f) {
+				return empty($f['type']) || $f['type'] !== 'date';
+			}));
+		} else {
+			if (!$has_field('dates') && !$has_field('date_from') && !$has_field('date_to')) {
+				$ensure_field(['enabled'=>'1','label'=>'Dates','name'=>'dates','type'=>'date','placeholder'=>'Select dates','icon'=>'calendar','options_source'=>'']);
+			}
+		}
+		if ($atts['show_guests'] === 'no') {
+			$remove_field('guests');
+		} else {
+			$ensure_field(['enabled'=>'1','label'=>'Guests','name'=>'guests','type'=>'select','placeholder'=>'How many?','icon'=>'guests','options_source'=>'guests_list']);
+		}
+
+		// Filter to only enabled fields with a name
+		$fields = array_values(array_filter($fields, function ($f) {
+			return !empty($f['enabled']) && $f['enabled'] === '1' && !empty($f['name']);
+		}));
+
+		$unique_id  = 'bbc-search-' . uniqid();
+		$boat_types = function_exists('bbc_get_boat_types_assoc') ? bbc_get_boat_types_assoc() : array();
 
 		// Use custom results page or default
 		if (!empty($atts['results_page'])) {
@@ -385,59 +454,205 @@ class SearchHandler
 			$search_action = $boats_page_id ? get_permalink($boats_page_id) : get_post_type_archive_link('boat');
 		}
 
+		// Icon library — matches the OC Search Form widget's icon_map
+		$icons = array(
+			'boat'     => '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 21c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 2.5 0 2.5 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/><path d="M19.38 20A11.6 11.6 0 0 0 21 14l-9-4-9 4c0 2.9.94 5.34 2.81 7.76"/><path d="M19 13V7a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2v6"/><path d="M12 1v4"/></svg>',
+			'location' => '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>',
+			'calendar' => '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>',
+			'guests'   => '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>',
+			'search'   => '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>',
+			'clock'    => '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>',
+		);
+
+		// Build grid-template-columns to match OC Elementor widget exactly
+		$col_count = count($fields);
+		$cols      = array();
+		for ($i = 0; $i < $col_count; $i++) {
+			$cols[] = '1fr';
+			if ($i < $col_count - 1) $cols[] = 'auto';
+		}
+		$cols[] = 'auto'; // divider before button
+		$cols[] = 'auto'; // button
+		$grid_cols = implode(' ', $cols);
+
+		// Enqueue Flatpickr for themed date pickers
+		wp_enqueue_style('flatpickr', 'https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css', [], '4.6.13');
+		wp_enqueue_script('flatpickr', 'https://cdn.jsdelivr.net/npm/flatpickr', [], '4.6.13', true);
+
+		// Scoped wrapper class for safe style block (matches OC: `.oc-sf` + unique id)
 		ob_start();
 		?>
-		<div class="bbc-search-wrapper-v2" id="<?php echo esc_attr($unique_id); ?>">
-			<form class="bbc-search-form-v2 <?php echo esc_attr($layout_class); ?>" method="get"
-				action="<?php echo esc_url($search_action); ?>">
-
-				<?php if ($atts['show_type'] === 'yes'): ?>
-					<div class="bbc-search-group-v2 bbc-field-type">
-						<label for="<?php echo esc_attr($unique_id); ?>_boat_type"><?php _e('Boat Type', 'boat-booking-core'); ?></label>
-						<select name="boat_type" id="<?php echo esc_attr($unique_id); ?>_boat_type" class="bbc-search-select-clean-v2">
-							<option value=""><?php _e('All Types', 'boat-booking-core'); ?></option>
-							<?php foreach ($boat_types as $value => $label): ?>
-								<option value="<?php echo esc_attr($value); ?>"><?php echo esc_html($label); ?></option>
-							<?php endforeach; ?>
-						</select>
+		<style>
+		#<?php echo esc_attr($unique_id); ?>.oc-sf{display:grid;grid-template-columns:<?php echo esc_html($grid_cols); ?>;align-items:stretch;background:rgba(26,34,51,.75);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border:1px solid rgba(217,178,48,.12);border-radius:1rem;overflow:hidden;width:100%;padding:.5rem;box-shadow:0 8px 32px rgba(0,0,0,.4)}
+		#<?php echo esc_attr($unique_id); ?> .oc-sf__field{padding:.5rem 1.25rem;display:flex;flex-direction:column;gap:.35rem;cursor:pointer;min-width:0;position:relative}
+		#<?php echo esc_attr($unique_id); ?> .oc-sf__field:hover{background:rgba(255,255,255,.02)}
+		#<?php echo esc_attr($unique_id); ?> .oc-sf__label{font-size:.6rem;font-weight:800;letter-spacing:.16em;text-transform:uppercase;color:var(--primary,#d9b230);white-space:nowrap;pointer-events:none}
+		#<?php echo esc_attr($unique_id); ?> .oc-sf__input-wrap{display:flex;align-items:center;gap:.5rem}
+		#<?php echo esc_attr($unique_id); ?> .oc-sf__icon{flex-shrink:0;color:rgba(240,236,227,.45);display:flex;pointer-events:none}
+		#<?php echo esc_attr($unique_id); ?> .oc-sf__input{background:none;border:none;outline:none;font-size:.9375rem;color:var(--text,#f0ece3);width:100%;font-family:inherit;padding:0;cursor:inherit}
+		#<?php echo esc_attr($unique_id); ?> .oc-sf__input::placeholder{color:rgba(240,236,227,.5)}
+		#<?php echo esc_attr($unique_id); ?> .oc-sf__select{background:none;border:none;outline:none;font-size:.9375rem;color:var(--text,#f0ece3);width:100%;font-family:inherit;cursor:pointer;appearance:none;-webkit-appearance:none;padding:0}
+		#<?php echo esc_attr($unique_id); ?> .oc-sf__select option{background:#0a101a;color:#f0ece3}
+		#<?php echo esc_attr($unique_id); ?> .oc-sf__chevron{flex-shrink:0;color:rgba(240,236,227,.45);pointer-events:none;display:flex}
+		#<?php echo esc_attr($unique_id); ?> .oc-sf__divider{width:1px;background:rgba(255,255,255,.1);align-self:center;height:36px;flex-shrink:0}
+		#<?php echo esc_attr($unique_id); ?> .oc-sf__btn{display:flex;align-items:center;justify-content:center;gap:.625rem;background:var(--primary,#d9b230);color:#0a0f1a;border:none;padding:1rem 2.5rem;font-size:.9375rem;font-weight:800;letter-spacing:.04em;cursor:pointer;white-space:nowrap;font-family:inherit;flex-shrink:0;transition:opacity .2s;border-radius:12px;min-width:180px}
+		#<?php echo esc_attr($unique_id); ?> .oc-sf__btn:hover{opacity:.88}
+		@media(max-width:768px){#<?php echo esc_attr($unique_id); ?>.oc-sf{grid-template-columns:1fr!important;max-width:480px;border-radius:.875rem;padding:.75rem}#<?php echo esc_attr($unique_id); ?> .oc-sf__divider{width:100%;height:1px}#<?php echo esc_attr($unique_id); ?> .oc-sf__btn{width:100%;padding:1rem 1.5rem;border-radius:.75rem}}
+		/* Dark-themed Flatpickr calendar to match OC design */
+		.oc-sf-fp.flatpickr-calendar{background:#111a28!important;border:1px solid rgba(217,178,48,.2)!important;box-shadow:0 12px 40px rgba(0,0,0,.5)!important}
+		.oc-sf-fp .flatpickr-day{color:#f0ece3!important}
+		.oc-sf-fp .flatpickr-day.selected,.oc-sf-fp .flatpickr-day.selected:hover,.oc-sf-fp .flatpickr-day.startRange,.oc-sf-fp .flatpickr-day.endRange{background:#d9b230!important;border-color:#d9b230!important;color:#0a0f1a!important}
+		.oc-sf-fp .flatpickr-day.inRange{background:rgba(217,178,48,.2)!important;border-color:rgba(217,178,48,.2)!important;color:#f0ece3!important;box-shadow:-5px 0 0 rgba(217,178,48,.2),5px 0 0 rgba(217,178,48,.2)!important}
+		.oc-sf-fp .flatpickr-day:hover{background:rgba(217,178,48,.15)!important}
+		.oc-sf-fp .flatpickr-day.flatpickr-disabled,.oc-sf-fp .flatpickr-day.prevMonthDay,.oc-sf-fp .flatpickr-day.nextMonthDay{color:#94a3b8!important;opacity:.4}
+		.oc-sf-fp .flatpickr-months,.oc-sf-fp .flatpickr-months .flatpickr-month,.oc-sf-fp .flatpickr-weekdays,.oc-sf-fp span.flatpickr-weekday{background:#0a0f1a!important;color:#94a3b8!important;fill:#94a3b8!important}
+		.oc-sf-fp .flatpickr-current-month,.oc-sf-fp .flatpickr-current-month .flatpickr-monthDropdown-months,.oc-sf-fp .flatpickr-current-month input.cur-year{color:#f0ece3!important;background:transparent!important}
+		.oc-sf-fp .flatpickr-current-month .flatpickr-monthDropdown-months .flatpickr-monthDropdown-month{background:#111a28!important;color:#f0ece3!important}
+		.oc-sf-fp .flatpickr-prev-month,.oc-sf-fp .flatpickr-next-month{fill:#d9b230!important;color:#d9b230!important}
+		.oc-sf-fp .flatpickr-prev-month:hover svg,.oc-sf-fp .flatpickr-next-month:hover svg{fill:#d9b230!important}
+		</style>
+		<form id="<?php echo esc_attr($unique_id); ?>" class="oc-sf" action="<?php echo esc_url($search_action); ?>" method="get">
+			<?php
+			$idx = 0;
+			foreach ($fields as $f) :
+				$ftype   = !empty($f['type']) ? $f['type'] : 'text';
+				$fname   = sanitize_key($f['name']);
+				$flabel  = !empty($f['label']) ? $f['label'] : ucwords(str_replace('_', ' ', $fname));
+				$fplace  = isset($f['placeholder']) ? $f['placeholder'] : '';
+				$ficon   = !empty($f['icon']) && isset($icons[$f['icon']]) ? $icons[$f['icon']] : '';
+				$fsrc    = isset($f['options_source']) ? $f['options_source'] : '';
+				?>
+				<div class="oc-sf__field">
+					<span class="oc-sf__label"><?php echo esc_html($flabel); ?></span>
+					<div class="oc-sf__input-wrap">
+						<?php if ($ficon) : ?>
+							<span class="oc-sf__icon"><?php echo $ficon; // safe, static library ?></span>
+						<?php endif; ?>
+						<?php if ($ftype === 'select') : ?>
+							<select class="oc-sf__select" name="<?php echo esc_attr($fname); ?>">
+								<?php if ($fplace !== '') : ?>
+									<option value=""><?php echo esc_html($fplace); ?></option>
+								<?php endif; ?>
+								<?php if ($fsrc === 'boat_types') : ?>
+									<?php foreach ($boat_types as $v => $l) : ?>
+										<option value="<?php echo esc_attr($v); ?>"><?php echo esc_html($l); ?></option>
+									<?php endforeach; ?>
+								<?php elseif ($fsrc === 'guests_list') : ?>
+									<?php foreach ([1,2,3,4,5,6,7,8,9,10,12,15,20] as $n) : ?>
+										<option value="<?php echo (int) $n; ?>"><?php echo (int) $n; ?> <?php echo esc_html(_n('guest', 'guests', $n, 'boat-booking-core')); ?></option>
+									<?php endforeach; ?>
+								<?php endif; ?>
+							</select>
+							<span class="oc-sf__chevron"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span>
+						<?php elseif ($ftype === 'date') : ?>
+							<input class="oc-sf__input oc-sf__date" type="text" name="<?php echo esc_attr($fname); ?>" placeholder="<?php echo esc_attr($fplace); ?>" readonly autocomplete="off" data-fp-name="<?php echo esc_attr($fname); ?>">
+						<?php elseif ($ftype === 'number') : ?>
+							<input class="oc-sf__input" type="number" name="<?php echo esc_attr($fname); ?>" placeholder="<?php echo esc_attr($fplace); ?>" min="0">
+						<?php else : ?>
+							<input class="oc-sf__input" type="text" name="<?php echo esc_attr($fname); ?>" placeholder="<?php echo esc_attr($fplace); ?>" autocomplete="off">
+						<?php endif; ?>
 					</div>
-					<div class="bbc-search-divider-v2"></div>
+				</div>
+				<?php if ($idx < count($fields) - 1) : ?>
+					<div class="oc-sf__divider"></div>
 				<?php endif; ?>
+				<?php $idx++;
+			endforeach; ?>
 
-				<?php if ($atts['show_location'] === 'yes'): ?>
-					<div class="bbc-search-group-v2 bbc-field-location">
-						<label for="<?php echo esc_attr($unique_id); ?>_location"><?php _e('Pick-up Location', 'boat-booking-core'); ?></label>
-						<input type="text" name="location" id="<?php echo esc_attr($unique_id); ?>_location" 
-							placeholder="<?php _e('Enter location', 'boat-booking-core'); ?>"
-							class="bbc-search-input-clean-v2" autocomplete="off">
-					</div>
-					<div class="bbc-search-divider-v2"></div>
-				<?php endif; ?>
+			<div class="oc-sf__divider"></div>
+			<button class="oc-sf__btn" type="submit">
+				<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+				<?php echo esc_html($button_text); ?>
+			</button>
+		</form>
+		<script>
+		(function(){
+			var form = document.getElementById('<?php echo esc_js($unique_id); ?>');
+			if (!form) return;
 
-				<?php if ($atts['show_dates'] === 'yes'): ?>
-					<div class="bbc-search-group-v2 bbc-field-date">
-						<label for="<?php echo esc_attr($unique_id); ?>_date_from"><?php _e('From', 'boat-booking-core'); ?></label>
-						<input type="date" name="date_from" id="<?php echo esc_attr($unique_id); ?>_date_from" 
-							class="bbc-search-input-clean-v2 bbc-date-input">
-					</div>
-					<div class="bbc-search-divider-v2"></div>
+			// Click anywhere on a field to focus its input/select/date
+			form.querySelectorAll('.oc-sf__field').forEach(function(field){
+				field.addEventListener('click', function(e){
+					if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+					var target = field.querySelector('input, select');
+					if (!target) return;
+					if (target.tagName === 'SELECT') {
+						target.focus();
+						// Try to open the native dropdown
+						try {
+							var ev = document.createEvent('MouseEvents');
+							ev.initMouseEvent('mousedown', true, true, window);
+							target.dispatchEvent(ev);
+						} catch(err) {}
+					} else if (target.classList.contains('oc-sf__date') && target._flatpickr) {
+						target._flatpickr.open();
+					} else {
+						target.focus();
+						if (typeof target.click === 'function') target.click();
+					}
+				});
+			});
 
-					<div class="bbc-search-group-v2 bbc-field-date">
-						<label for="<?php echo esc_attr($unique_id); ?>_date_to"><?php _e('To', 'boat-booking-core'); ?></label>
-						<input type="date" name="date_to" id="<?php echo esc_attr($unique_id); ?>_date_to" 
-							class="bbc-search-input-clean-v2 bbc-date-input">
-					</div>
-				<?php endif; ?>
+			// Init Flatpickr on date fields once the library is ready
+			function initFP(){
+				if (typeof window.flatpickr === 'undefined') {
+					return setTimeout(initFP, 50);
+				}
+				var dates = form.querySelectorAll('.oc-sf__date');
+				if (!dates.length) return;
 
-				<button type="submit" class="bbc-search-submit-btn-v2">
-					<span class="bbc-btn-text"><?php echo esc_html($atts['button_text']); ?></span>
-					<svg class="bbc-btn-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="display: none;">
-						<circle cx="11" cy="11" r="8"></circle>
-						<path d="m21 21-4.35-4.35"></path>
-					</svg>
-				</button>
-			</form>
-		</div>
+				// If there are exactly two date inputs named date_from / date_to, link them;
+				// otherwise use single-mode for each.
+				var fromEl = form.querySelector('.oc-sf__date[data-fp-name="date_from"]');
+				var toEl   = form.querySelector('.oc-sf__date[data-fp-name="date_to"]');
+
+				if (fromEl && toEl) {
+					var fromFP = window.flatpickr(fromEl, {
+						dateFormat: 'Y-m-d',
+						minDate: 'today',
+						disableMobile: true,
+						appendTo: document.body,
+						onOpen: function(_, __, fp){ fp.calendarContainer.classList.add('oc-sf-fp'); },
+						onChange: function(sel){ if (toFP && sel[0]) toFP.set('minDate', sel[0]); }
+					});
+					var toFP = window.flatpickr(toEl, {
+						dateFormat: 'Y-m-d',
+						minDate: 'today',
+						disableMobile: true,
+						appendTo: document.body,
+						onOpen: function(_, __, fp){ fp.calendarContainer.classList.add('oc-sf-fp'); }
+					});
+					dates.forEach(function(el){
+						if (el === fromEl || el === toEl) return;
+						window.flatpickr(el, {
+							dateFormat: 'Y-m-d', minDate: 'today', disableMobile: true,
+							appendTo: document.body,
+							onOpen: function(_, __, fp){ fp.calendarContainer.classList.add('oc-sf-fp'); }
+						});
+					});
+				} else {
+					dates.forEach(function(el){
+						// If field name is "dates" we use range mode (single calendar, two values)
+						var isRange = el.getAttribute('data-fp-name') === 'dates';
+						window.flatpickr(el, {
+							mode: isRange ? 'range' : 'single',
+							dateFormat: 'Y-m-d',
+							minDate: 'today',
+							disableMobile: true,
+							appendTo: document.body,
+							onOpen: function(_, __, fp){ fp.calendarContainer.classList.add('oc-sf-fp'); }
+						});
+					});
+				}
+			}
+
+			if (document.readyState === 'loading') {
+				document.addEventListener('DOMContentLoaded', initFP);
+			} else {
+				initFP();
+			}
+		})();
+		</script>
 		<?php
 		return ob_get_clean();
 	}

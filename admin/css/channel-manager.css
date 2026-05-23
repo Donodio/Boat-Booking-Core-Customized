@@ -1,0 +1,362 @@
+/* Channel Manager — luxury Ocean Charter admin styling.
+   Navy (#0a2540 / #102b4c) + gold (#c9a247 / #e8c870). */
+
+.bbc-cm-page {
+	--cm-navy: #0a2540;
+	--cm-navy-2: #102b4c;
+	--cm-gold: #c9a247;
+	--cm-gold-2: #e8c870;
+	--cm-ink: #18233d;
+	--cm-muted: #6a7691;
+	--cm-line: #e5e9f2;
+	--cm-bg: #f6f8fc;
+	--cm-good: #1f9d55;
+	--cm-warn: #d6951c;
+	--cm-bad:  #c0392b;
+	margin: 20px 24px 60px 0;
+	font-family: -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+	color: var(--cm-ink);
+}
+
+/* Header */
+.bbc-cm-page__header {
+	background: linear-gradient(135deg, var(--cm-navy) 0%, var(--cm-navy-2) 100%);
+	color: #fff;
+	border-radius: 14px;
+	padding: 22px 26px;
+	box-shadow: 0 4px 24px rgba(10, 37, 64, .14);
+}
+.bbc-cm-page__brand {
+	display: flex;
+	gap: 14px;
+	align-items: center;
+}
+.bbc-cm-page__logo {
+	display: inline-flex;
+	width: 44px; height: 44px;
+	border-radius: 12px;
+	background: linear-gradient(135deg, var(--cm-gold), var(--cm-gold-2));
+	color: var(--cm-navy);
+	align-items: center;
+	justify-content: center;
+	font-size: 22px;
+	font-weight: 700;
+}
+.bbc-cm-page__title  { margin: 0; font-size: 20px; font-weight: 700; color: #fff; }
+.bbc-cm-page__subtitle { margin: 4px 0 0; color: rgba(255,255,255,.78); font-size: 13px; }
+.bbc-cm-page__nav {
+	margin-top: 16px;
+	display: flex;
+	gap: 4px;
+	flex-wrap: wrap;
+}
+.bbc-cm-page__tab {
+	color: rgba(255,255,255,.74);
+	text-decoration: none;
+	padding: 8px 14px;
+	border-radius: 8px;
+	font-weight: 600;
+	font-size: 13px;
+	transition: background .15s ease, color .15s ease;
+}
+.bbc-cm-page__tab:hover { color: #fff; background: rgba(255,255,255,.08); }
+.bbc-cm-page__tab.is-active {
+	background: var(--cm-gold);
+	color: var(--cm-navy);
+}
+
+/* Cards & generic surfaces */
+.bbc-cm-card {
+	background: #fff;
+	border: 1px solid var(--cm-line);
+	border-radius: 12px;
+	padding: 22px;
+	margin-top: 18px;
+	box-shadow: 0 1px 0 rgba(10,37,64,.04);
+}
+.bbc-cm-card__title { margin: 0 0 14px; font-size: 15px; color: var(--cm-navy); font-weight: 700; letter-spacing: .2px; }
+.bbc-cm-card hr { border: 0; border-top: 1px solid var(--cm-line); margin: 24px 0 18px; }
+
+/* Notices */
+.bbc-cm-notice {
+	margin-top: 16px;
+	padding: 12px 16px;
+	border-radius: 10px;
+	border: 1px solid;
+	font-weight: 500;
+	font-size: 13px;
+}
+.bbc-cm-notice--success { background: #ecf8f0; border-color: #b9e1c4; color: var(--cm-good); }
+.bbc-cm-notice--error   { background: #fdecec; border-color: #f1c0c0; color: var(--cm-bad); }
+
+/* Stats grid */
+.bbc-cm-grid--stats {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+	gap: 14px;
+	margin-top: 18px;
+}
+.bbc-cm-stat {
+	background: #fff;
+	border-radius: 12px;
+	padding: 18px;
+	border: 1px solid var(--cm-line);
+	border-left: 4px solid var(--cm-navy);
+}
+.bbc-cm-stat--good { border-left-color: var(--cm-good); }
+.bbc-cm-stat--warn { border-left-color: var(--cm-warn); }
+.bbc-cm-stat--bad  { border-left-color: var(--cm-bad); }
+.bbc-cm-stat__label { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: var(--cm-muted); margin-bottom: 6px; }
+.bbc-cm-stat__value { display: block; font-size: 28px; font-weight: 700; color: var(--cm-navy); }
+
+/* Tables */
+.bbc-cm-table {
+	width: 100%;
+	border-collapse: separate;
+	border-spacing: 0;
+	font-size: 13px;
+}
+.bbc-cm-table th {
+	text-align: left;
+	font-size: 11px;
+	text-transform: uppercase;
+	letter-spacing: 1px;
+	color: var(--cm-muted);
+	padding: 10px 12px;
+	border-bottom: 1px solid var(--cm-line);
+	background: var(--cm-bg);
+}
+.bbc-cm-table td {
+	padding: 12px;
+	border-bottom: 1px solid var(--cm-line);
+	vertical-align: top;
+}
+.bbc-cm-table tr:last-child td { border-bottom: 0; }
+.bbc-cm-table code { background: var(--cm-bg); padding: 2px 6px; border-radius: 4px; font-size: 12px; }
+
+.bbc-cm-actions form { margin-right: 6px; }
+
+/* Pills */
+.bbc-cm-pill {
+	display: inline-block;
+	padding: 3px 10px;
+	border-radius: 999px;
+	font-size: 11px;
+	font-weight: 700;
+	text-transform: uppercase;
+	letter-spacing: .6px;
+}
+.bbc-cm-pill--good { background: #e3f5ea; color: var(--cm-good); }
+.bbc-cm-pill--warn { background: #fdf1d8; color: var(--cm-warn); }
+.bbc-cm-pill--bad  { background: #fdecec; color: var(--cm-bad); }
+.bbc-cm-pill--idle { background: var(--cm-bg); color: var(--cm-muted); }
+
+/* Buttons */
+.bbc-cm-btn {
+	display: inline-block;
+	background: var(--cm-navy);
+	color: #fff;
+	font-weight: 600;
+	padding: 8px 16px;
+	border-radius: 8px;
+	border: 0;
+	text-decoration: none;
+	cursor: pointer;
+	font-size: 13px;
+	transition: background .15s ease;
+}
+.bbc-cm-btn:hover { background: var(--cm-navy-2); color: #fff; }
+.bbc-cm-btn--small { padding: 5px 10px; font-size: 12px; }
+.bbc-cm-btn--ghost { background: transparent; color: var(--cm-navy); border: 1px solid var(--cm-line); }
+.bbc-cm-btn--ghost:hover { background: var(--cm-bg); color: var(--cm-navy); }
+.bbc-cm-btn--warn  { background: var(--cm-warn); color: #fff; }
+.bbc-cm-btn--warn:hover { background: #b87b14; }
+
+/* Forms */
+.bbc-cm-form-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+	gap: 16px;
+}
+.bbc-cm-form-grid__full { grid-column: 1 / -1; }
+.bbc-cm-form-grid label {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	font-size: 12px;
+	font-weight: 600;
+	color: var(--cm-navy);
+	text-transform: uppercase;
+	letter-spacing: .6px;
+}
+.bbc-cm-form-grid input,
+.bbc-cm-form-grid select {
+	font-family: inherit;
+	font-size: 13px;
+	font-weight: 400;
+	text-transform: none;
+	letter-spacing: 0;
+	color: var(--cm-ink);
+	padding: 9px 12px;
+	border: 1px solid var(--cm-line);
+	border-radius: 8px;
+	background: #fff;
+}
+.bbc-cm-form-grid small { font-size: 11px; font-weight: 400; text-transform: none; letter-spacing: 0; color: var(--cm-muted); }
+
+/* Filters bar */
+.bbc-cm-filters {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: end;
+	gap: 12px;
+}
+.bbc-cm-filters label {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	font-size: 11px;
+	font-weight: 600;
+	color: var(--cm-navy);
+	text-transform: uppercase;
+	letter-spacing: .6px;
+}
+.bbc-cm-filters input,
+.bbc-cm-filters select {
+	padding: 8px 10px;
+	border: 1px solid var(--cm-line);
+	border-radius: 8px;
+	min-width: 160px;
+	font-size: 13px;
+	font-weight: 400;
+	text-transform: none;
+	color: var(--cm-ink);
+}
+
+/* Logs detail */
+.bbc-cm-table--logs .bbc-cm-log-detail td {
+	background: #fafbfd;
+	border-top: 0;
+	padding-top: 0;
+}
+.bbc-cm-pre {
+	background: #0d1b2a;
+	color: #e6f0ff;
+	padding: 12px;
+	border-radius: 8px;
+	overflow: auto;
+	font-size: 12px;
+	max-height: 320px;
+}
+.bbc-cm-error { color: var(--cm-bad); }
+
+/* Pager */
+.bbc-cm-pager { display: flex; gap: 6px; margin-top: 16px; }
+.bbc-cm-pager__btn {
+	display: inline-block;
+	padding: 6px 12px;
+	border-radius: 6px;
+	border: 1px solid var(--cm-line);
+	text-decoration: none;
+	color: var(--cm-navy);
+	font-weight: 600;
+}
+.bbc-cm-pager__btn.is-active { background: var(--cm-navy); color: #fff; }
+
+/* Empty state */
+.bbc-cm-empty { color: var(--cm-muted); font-style: italic; }
+
+/* Upgrade card (free users) */
+.bbc-cm-upgrade-card {
+	margin-top: 20px;
+	background: linear-gradient(135deg, var(--cm-navy) 0%, var(--cm-navy-2) 100%);
+	color: #fff;
+	border-radius: 14px;
+	padding: 32px;
+	max-width: 720px;
+}
+.bbc-cm-upgrade-card__badge {
+	display: inline-block;
+	background: linear-gradient(135deg, var(--cm-gold), var(--cm-gold-2));
+	color: var(--cm-navy);
+	font-weight: 800;
+	padding: 4px 10px;
+	border-radius: 999px;
+	font-size: 11px;
+	letter-spacing: 1.5px;
+}
+.bbc-cm-upgrade-card__title { margin: 14px 0 8px; font-size: 22px; color: #fff; }
+.bbc-cm-upgrade-card__body  { color: rgba(255,255,255,.86); font-size: 14px; margin-bottom: 18px; }
+.bbc-cm-upgrade-card__features { list-style: none; padding: 0; margin: 0 0 24px; }
+.bbc-cm-upgrade-card__features li {
+	padding: 8px 0;
+	border-top: 1px solid rgba(255,255,255,.08);
+	color: rgba(255,255,255,.92);
+	font-size: 13px;
+}
+.bbc-cm-upgrade-card__features li::before { content: "✓ "; color: var(--cm-gold-2); font-weight: 800; margin-right: 6px; }
+.bbc-cm-upgrade-card__cta {
+	display: inline-block;
+	background: linear-gradient(135deg, var(--cm-gold), var(--cm-gold-2));
+	color: var(--cm-navy);
+	padding: 12px 26px;
+	border-radius: 10px;
+	font-weight: 700;
+	text-decoration: none;
+	font-size: 14px;
+}
+.bbc-cm-upgrade-card__cta:hover { color: var(--cm-navy); filter: brightness(1.05); }
+
+/* Boat metabox panels */
+.bbc-cm-mb { display: flex; flex-direction: column; gap: 14px; }
+.bbc-cm-mb__panel {
+	border: 1px solid var(--cm-line);
+	border-radius: 10px;
+	padding: 16px;
+	background: #fff;
+}
+.bbc-cm-mb__head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px; }
+.bbc-cm-mb__head h3 { margin: 0; font-size: 14px; color: var(--cm-navy); }
+.bbc-cm-status { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--cm-muted); }
+.bbc-cm-status__dot { width: 10px; height: 10px; border-radius: 50%; background: #c0c8d8; display: inline-block; }
+.bbc-cm-status--good .bbc-cm-status__dot { background: var(--cm-good); }
+.bbc-cm-status--warn .bbc-cm-status__dot { background: var(--cm-warn); }
+.bbc-cm-status--bad  .bbc-cm-status__dot { background: var(--cm-bad); }
+.bbc-cm-status--idle .bbc-cm-status__dot { background: #c0c8d8; }
+.bbc-cm-mb__grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+	gap: 12px;
+}
+.bbc-cm-mb__grid label {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	font-size: 11px;
+	font-weight: 700;
+	text-transform: uppercase;
+	letter-spacing: .6px;
+	color: var(--cm-navy);
+}
+.bbc-cm-mb__grid input[type="text"],
+.bbc-cm-mb__grid input[type="password"] {
+	padding: 8px 10px;
+	border: 1px solid var(--cm-line);
+	border-radius: 8px;
+	font-size: 13px;
+	font-weight: 400;
+	text-transform: none;
+	letter-spacing: 0;
+	color: var(--cm-ink);
+}
+.bbc-cm-mb__toggle {
+	flex-direction: row !important;
+	align-items: center;
+	gap: 8px !important;
+	text-transform: none !important;
+	letter-spacing: 0 !important;
+	font-size: 13px !important;
+	color: var(--cm-ink) !important;
+	font-weight: 500 !important;
+}
+.bbc-cm-link { color: var(--cm-navy); text-decoration: underline; font-size: 12px; }
