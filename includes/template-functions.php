@@ -469,15 +469,94 @@ if (!function_exists('bbc_get_lowest_price_details')) {
 
 /**
  * Clear boat pricing cache
- * 
+ *
  * @param int $boat_id Boat ID
  */
 if (!function_exists('bbc_clear_boat_cache')) {
 	function bbc_clear_boat_cache($boat_id)
 	{
 		delete_transient('bbc_lowest_price_' . $boat_id);
+
+		// Also drop the blocked-dates transient kept by BookingEngine. The two
+		// caches share the same lifecycle from a "this boat just changed" PoV,
+		// so callers shouldn't have to remember to clear both.
+		if ( class_exists( '\\BoatBookingCore\\Models\\BookingEngine' ) ) {
+			\BoatBookingCore\Models\BookingEngine::invalidate_blocked_dates_cache( $boat_id );
+		} else {
+			delete_transient( 'bbc_blocked_dates_' . intval( $boat_id ) );
+		}
 	}
 }
+
+/**
+ * Flush every BBC transient cache in one shot.
+ *
+ * Use when there's no single boat_id to invalidate — bulk imports, demo
+ * content installs, or admin "clear cache" actions. Removes both the
+ * `bbc_lowest_price_*` and `bbc_blocked_dates_*` transient families and any
+ * other `bbc_*` transient via direct SQL (cheaper than looping every boat
+ * and matching the same pattern uninstall already uses).
+ *
+ * @return int Number of transient option rows deleted.
+ */
+if ( ! function_exists( 'bbc_flush_all_caches' ) ) {
+	function bbc_flush_all_caches() {
+		global $wpdb;
+
+		$deleted = (int) $wpdb->query(
+			"DELETE FROM {$wpdb->options}
+			 WHERE option_name LIKE '\\_transient\\_bbc\\_%'
+			    OR option_name LIKE '\\_transient\\_timeout\\_bbc\\_%'"
+		);
+
+		// Object-cache backends (Redis/Memcached) keep transients in memory, not
+		// in the options table, so the SQL above misses them. Flushing the
+		// 'transient' cache group catches that case without touching unrelated
+		// caches.
+		if ( function_exists( 'wp_cache_flush_group' ) ) {
+			wp_cache_flush_group( 'transient' );
+		}
+
+		/**
+		 * Fires after all BBC transients are flushed. Add-ons (Channel Manager
+		 * ICS exports, etc.) hook here to drop their own caches.
+		 */
+		do_action( 'bbc_caches_flushed' );
+
+		return $deleted;
+	}
+}
+
+/**
+ * Invalidate the price cache whenever a boat post is saved — including
+ * programmatic `wp_insert_post`/`update_post_meta` flows that bypass the
+ * admin meta-box save path (e.g. the theme's demo importer, WP-CLI seeders).
+ * The blocked-dates cache piggy-backs on the same call.
+ */
+add_action( 'save_post_boat', function ( $post_id ) {
+	if ( wp_is_post_revision( $post_id ) || wp_is_post_autosave( $post_id ) ) {
+		return;
+	}
+	if ( function_exists( 'bbc_clear_boat_cache' ) ) {
+		bbc_clear_boat_cache( $post_id );
+	}
+}, 20 );
+
+/**
+ * Same idea for direct meta writes: keep the price cache in sync when any
+ * `_bbc_*_pricing` meta is touched outside the admin meta-box flow.
+ */
+add_action( 'updated_post_meta', function ( $meta_id, $post_id, $meta_key ) {
+	if ( strpos( (string) $meta_key, '_bbc_' ) !== 0 ) {
+		return;
+	}
+	if ( get_post_type( $post_id ) !== 'boat' ) {
+		return;
+	}
+	if ( function_exists( 'bbc_clear_boat_cache' ) ) {
+		bbc_clear_boat_cache( $post_id );
+	}
+}, 20, 3 );
 
 /**
  * Get boat listing (for theme integration)
